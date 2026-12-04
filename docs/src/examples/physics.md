@@ -76,6 +76,62 @@ The loss is nonnegative, and the dimensional penalty is additive. A candidate wi
 
 Set `dimensionless_constants_only=True` to restrict fitted constants to dimensionless quantities.
 
+## Dimensionless groups (Buckingham pi)
+
+When every input has known units, the Buckingham pi theorem lets you remove the units before the search instead of penalizing them during it. The target can always be written as
+
+$$ y = M(x)\, f(\pi_1, \ldots, \pi_k), $$
+
+where $M$ is a product of powers of the inputs that carries the target's units and each $\pi_j$ is a dimensionless product of powers of the inputs. With $n$ inputs built from $r$ independent base units there are $n - r$ groups, so PySR searches for $f$ over fewer variables, and any $f$ it returns gives a dimensionally consistent formula for $y$.
+
+The exponents come from linear algebra on the dimension matrix, whose columns are the inputs and whose rows are the base units: a particular solution of $D p = t$ gives $M$, and the nullspace of $D$ gives the groups. For the Lorentz force $F = q(E + B v \sin\theta)$, with charge $q$, electric field $E$, magnetic field $B$, speed $v$ and angle $\theta$:
+
+```python
+import sympy as sp
+
+# columns: q, E, B, v, theta
+D = sp.Matrix([
+    [0, 1, 1, 0, 0],     # kg
+    [0, 1, 0, 1, 0],     # m
+    [1, -3, -2, -1, 0],  # s
+    [1, -1, -1, 0, 0],   # A
+])
+target = sp.Matrix([1, 1, -2, 0])  # newtons
+
+D.nullspace()  # two groups: B v / E and theta
+```
+
+Here $M = qE$ has the units of force, $\pi_1 = E/(B v)$ and $\pi_2 = \theta$. Fit $F / M$ on the groups and substitute them back:
+
+```python
+import numpy as np
+import sympy as sp
+
+from pysr import PySRRegressor
+
+q, E, B, v, theta = np.random.uniform(1, 5, (5, 500))
+F = q * (E + B * v * np.sin(theta))
+
+M = q * E
+groups = np.column_stack([E / (B * v), theta])
+
+model = PySRRegressor(
+    binary_operators=["+", "-", "*", "/"],
+    unary_operators=["sin"],
+    precision=64,
+)
+model.fit(groups, F / M, variable_names=["pi1", "pi2"])
+
+q_, E_, B_, v_, theta_, pi1, pi2 = sp.symbols("q E B v theta pi1 pi2")
+formula = q_ * E_ * model.sympy().subs({pi1: E_ / (B_ * v_), pi2: theta_})
+```
+
+The search only has to find $f = 1 + \sin(\pi_2)/\pi_1$, a function of two variables instead of five, and `formula` is then the Lorentz force in the original variables.
+
+If the targets are noisy, pass `weights=M**2` to `fit`. The squared error on $y/M$, weighted by $M^2$, equals the squared error on $y$, so points where $M$ is small do not dominate the loss.
+
+`examples/dimensional_reduction.py` builds the monomial and groups automatically from a table of units, and checks the recovered formula on held-out inputs.
+
 ## Using differential operators
 
 A [`TemplateExpressionSpec`](/examples/expression-specifications) can include differential operators in its `combine` string. `D` takes the expression to differentiate and an argument index. Here, `D(f, 1)` differentiates the learned function `f` with respect to its first argument, and `df(x)` evaluates that derivative. Matching those values to data turns antiderivative discovery into regression.

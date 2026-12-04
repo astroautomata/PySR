@@ -40,6 +40,7 @@ EXAMPLES = {
     "cartpole_objective": 6866,
     "prng_period": 3230,
     "magnetic_field": 5507,
+    "dimensional_reduction": 2,
 }
 
 # Examples that cannot go through a single PySRRegressor fit and carry their own runner.
