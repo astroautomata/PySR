@@ -78,13 +78,13 @@ Set `dimensionless_constants_only=True` to restrict fitted constants to dimensio
 
 ## Dimensionless groups (Buckingham pi)
 
-When every input has known units, the Buckingham pi theorem lets you remove the units before the search instead of penalizing them during it. The target can always be written as
+When every input has known units, the Buckingham pi theorem lets you remove the units before the search instead of penalizing them during it. If some product of powers of the inputs has the target's units, the target can be written as
 
 $$ y = M(x)\, f(\pi_1, \ldots, \pi_k), $$
 
-where $M$ is a product of powers of the inputs that carries the target's units and each $\pi_j$ is a dimensionless product of powers of the inputs. With $n$ inputs built from $r$ independent base units there are $n - r$ groups, so PySR searches for $f$ over fewer variables, and any $f$ it returns gives a dimensionally consistent formula for $y$.
+where $M$ is a product of powers of the inputs that carries the target's units and each $\pi_j$ is a dimensionless product of powers of the inputs. With $n$ inputs there are $n - r$ independent groups, where $r$ is the rank of the dimension matrix below (not simply the number of base units), so PySR searches for $f$ over fewer variables, and any $f$ it returns gives a dimensionally consistent formula for $y$.
 
-The exponents come from linear algebra on the dimension matrix, whose columns are the inputs and whose rows are the base units: a particular solution of $D p = t$ gives $M$, and the nullspace of $D$ gives the groups. For the Lorentz force $F = q(E + B v \sin\theta)$, with charge $q$, electric field $E$, magnetic field $B$, speed $v$ and angle $\theta$:
+The exponents come from linear algebra on the dimension matrix, whose columns are the inputs and whose rows are the base units: a particular solution of $D p = t$ gives $M$, and the nullspace of $D$ gives the groups. If $D p = t$ has no solution, the target's units are outside the span of the inputs' units, so this reduction does not apply until the missing dimensional constants (for example $c$ or $G$) are added as inputs. For the Lorentz force $F = q(E + B v \sin\theta)$, with charge $q$, electric field $E$, magnetic field $B$, speed $v$ and angle $\theta$:
 
 ```python
 import sympy as sp
@@ -98,7 +98,8 @@ D = sp.Matrix([
 ])
 target = sp.Matrix([1, 1, -2, 0])  # newtons
 
-D.nullspace()  # two groups: B v / E and theta
+D.rank()       # 3: the A row is a combination of the others
+D.nullspace()  # so 5 - 3 = 2 groups: B v / E and theta
 ```
 
 Here $M = qE$ has the units of force, $\pi_1 = E/(B v)$ and $\pi_2 = \theta$. Fit $F / M$ on the groups and substitute them back:

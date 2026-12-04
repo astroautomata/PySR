@@ -1,10 +1,11 @@
 """Fit the Lorentz force on dimensionless groups instead of raw variables.
 
-When every input has known physical units, the Buckingham pi theorem says the target
-can be written as y = M(x) * f(pi_1, ..., pi_k): M is a product of powers of the
-inputs that carries the target's units, and each pi_j is a dimensionless product of
-powers of the inputs. Here the target F = q (E + B v sin(theta)) has five inputs
-built from four base units (kg, m, s, A), so the search sees only two dimensionless
+When every input has known physical units and some product of powers of the inputs
+has the target's units, the Buckingham pi theorem says the target can be written as
+y = M(x) * f(pi_1, ..., pi_k): M is such a product, and each pi_j is a dimensionless
+product of powers of the inputs. There are n - rank(D) groups, where D is the
+dimension matrix. Here the target F = q (E + B v sin(theta)) has five inputs over
+four base units (kg, m, s, A), but D has rank 3, so the search sees two dimensionless
 groups and has to find f = 1 + sin(pi_2) / pi_1.
 `reduce_units` finds M and the groups with exact linear algebra in SymPy; PySR then
 fits f on the groups, and `in_original_variables` substitutes them back so the
@@ -49,7 +50,8 @@ def reduce_units(names, units, target_units, base):
         p = sp.symbols(f"p0:{len(names)}")
         solutions = sp.linsolve((D, t), *p)
         if not solutions:
-            raise ValueError("no product of the inputs has the target's units")
+            missing = "no product of the inputs has the target's units"
+            raise ValueError(f"{missing}; add the missing dimensional constants")
         (general,) = solutions
         free = set().union(*(sp.sympify(e).free_symbols for e in general))
         monomial = [sp.nsimplify(e.subs({s: 0 for s in free})) for e in general]
