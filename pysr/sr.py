@@ -2856,8 +2856,9 @@ class PySRRegressor(MultiOutputMixin, RegressorMixin, BaseEstimator):
             "lambda". Avoid variable names which are also function names in
             `sympy` or `extra_sympy_mappings`, such as "N".
         complexity_of_variables : int | float | list[int | float]
-            Complexity of each variable in `X`. Overrides the `complexity_of_variables`
-            parameter set at initialization.
+            Complexity of each variable in `X`. Set it at initialization or at
+            `fit`, but not both: passing it to `fit` when it was also set at
+            initialization raises a `ValueError`.
         X_units : list[str]
             A list of units for each variable in `X`. Each unit should be
             a string representing a Julia expression. See DynamicQuantities.jl
