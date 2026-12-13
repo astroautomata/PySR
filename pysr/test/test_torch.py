@@ -29,6 +29,34 @@ class TestTorch(unittest.TestCase):
             np.all(np.isclose(torch_module(X).detach().numpy(), true.detach().numpy()))
         )
 
+    def test_sympy_uses_trained_torch_parameters(self):
+        x = sympy.Symbol("x", positive=True)
+        coefficient = sympy.Float(1.5)
+        fixed = sympy.UnevaluatedExpr(coefficient)
+        rational = sympy.Rational(1, 3)
+        expression = sympy.Add(
+            coefficient * x, coefficient, fixed, rational, evaluate=False
+        )
+        module = sympy2torch(expression, [x])
+        samples = self.torch.tensor([[1.0], [2.0], [3.0]], dtype=self.torch.float64)
+
+        (parameter,) = module.parameters()
+        (gradient,) = self.torch.autograd.grad(
+            module(samples).square().mean(), parameter
+        )
+        with self.torch.no_grad():
+            parameter.add_(gradient, alpha=-0.05)
+        self.assertNotEqual(float(parameter.detach()), float(coefficient))
+
+        current = module.sympy()
+        self.assertIn(fixed, current.args)
+        self.assertIn(rational, current.args)
+        self.assertEqual(current.free_symbols, {x})
+        predict = sympy.lambdify(x, current, modules="numpy")
+        np.testing.assert_allclose(
+            predict(samples[:, 0].numpy()), module(samples).detach().numpy(), rtol=1e-6
+        )
+
     def test_pipeline_pandas(self):
         X = pd.DataFrame(np.random.randn(100, 10))
         y = np.ones(X.shape[0])

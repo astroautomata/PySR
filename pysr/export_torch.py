@@ -102,6 +102,7 @@ def _initialize_torch():
                 super().__init__(**kwargs)
 
                 self._sympy_func = expr.func
+                self._original_expr = expr
 
                 if issubclass(expr.func, sympy.Float):
                     self._value = torch.nn.Parameter(torch.tensor(float(expr)))
@@ -159,6 +160,13 @@ def _initialize_torch():
                         args.append(arg_)
                     self._args = torch.nn.ModuleList(args)
 
+            def _to_sympy(self):
+                if isinstance(self._original_expr, sympy.Float):
+                    return sympy.sympify(self._value.detach().item())
+                if isinstance(self._args, torch.nn.ModuleList):
+                    return self._sympy_func(*(arg._to_sympy() for arg in self._args))
+                return self._original_expr
+
             def forward(self, memodict):
                 args = []
                 for arg in self._args:
@@ -190,6 +198,11 @@ def _initialize_torch():
                 self._selection = selection
                 self.symbols_in = [str(symbol) for symbol in symbols_in]
 
+            def sympy(self):
+                """Return the expression with the module's current trainable constants."""
+                with sympy.evaluate(False):
+                    return self._node._to_sympy()
+
             def __repr__(self):
                 return f"{type(self).__name__}(expression={self._expression_string})"
 
@@ -205,6 +218,8 @@ def _initialize_torch():
 
 def sympy2torch(expression, symbols_in, selection=None, extra_torch_mappings=None):
     """Returns a module for a given sympy expression with trainable parameters;
+
+    Call ``module.sympy()`` to recover the expression with trained constants.
 
     This function will assume the input to the module is a matrix X, where
         each column corresponds to each symbol you pass in `symbols_in`.
