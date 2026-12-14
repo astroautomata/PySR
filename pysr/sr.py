@@ -2849,9 +2849,10 @@ class PySRRegressor(MultiOutputMixin, RegressorMixin, BaseEstimator):
             if a custom `loss` was set, it will can be used
             in arbitrary ways.
         sample_weight : array-like of shape (n_samples,), optional
-            Sample weights for scikit-learn compatibility. The same weight is
-            applied to every target for multi-output regression. Specify only
-            one of `weights` and `sample_weight`.
+            Loss weights for the supplied samples. Each sample's weight
+            applies to every target for multi-output regression. At least one
+            weight must be nonzero. Specify only one of `weights` and
+            `sample_weight`.
         variable_names : list[str]
             A list of names for the variables, rather than "x0", "x1", etc.
             If `X` is a pandas dataframe, the column names will be used
@@ -2931,8 +2932,11 @@ class PySRRegressor(MultiOutputMixin, RegressorMixin, BaseEstimator):
             X_units,
             y_units,
         )
-        if sample_weight is not None and y.ndim == 2:
-            weights = np.broadcast_to(weights[:, None], y.shape)
+        if sample_weight is not None:
+            if not np.any(weights):
+                raise ValueError("`sample_weight` cannot be all zero.")
+            if y.ndim == 2:
+                weights = np.broadcast_to(weights[:, None], y.shape)
 
         total_populations = self.populations * self.nout_
         if (

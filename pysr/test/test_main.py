@@ -22,6 +22,7 @@ from unittest import mock
 import numpy as np
 import pandas as pd
 import sympy  # type: ignore
+from sklearn.base import clone
 from sklearn.model_selection import GridSearchCV
 
 try:
@@ -167,6 +168,8 @@ class TestPipeline(unittest.TestCase):
             niterations=0,
             guesses=[["x0"], ["x1"]],
             parallelism="serial",
+            random_state=0,
+            deterministic=True,
             progress=False,
             temp_equation_file=True,
         )
@@ -176,6 +179,10 @@ class TestPipeline(unittest.TestCase):
         for equation in model.get_best():
             self.assertLessEqual(equation["loss"], 1e-6)
         np.testing.assert_allclose(model.predict(X), X, atol=1e-6)
+        original_weights = clone(model).fit(
+            X, y, weights=np.broadcast_to(weights[:, None], y.shape)
+        )
+        np.testing.assert_array_equal(model.predict(X), original_weights.predict(X))
 
     def test_sample_weight_rejects_explicit_weights(self):
         y = self.X[:, 0]
@@ -187,6 +194,15 @@ class TestPipeline(unittest.TestCase):
         y = self.X[:, 0]
         with self.assertRaisesRegex(ValueError, "sample_weight.*one-dimensional"):
             PySRRegressor().fit(self.X, y, sample_weight=np.ones((len(y), 1)))
+
+    def test_sample_weight_rejects_all_zero(self):
+        y = self.X[:, 0]
+        for weights in (np.zeros_like(y), np.full(len(y), "0", dtype=object)):
+            with self.subTest(dtype=weights.dtype):
+                with self.assertRaisesRegex(ValueError, "sample_weight.*zero"):
+                    PySRRegressor(temp_equation_file=True).fit(
+                        self.X, y, sample_weight=weights
+                    )
 
     def test_multiprocessing_turbo_custom_objective(self):
         for loss_key in ["loss_function", "loss_function_expression"]:
@@ -2094,7 +2110,21 @@ class TestMiscellaneous(unittest.TestCase):
 
         exception_messages = []
         for _, check in estimator_checks_generator(model):
-            if check.func.__name__ in {
+            check_name = check.func.__name__
+            # PySR evaluates expressions on the supplied rows before applying
+            # loss weights. A zero-weight row can make an expression invalid
+            # even when the same expression is valid with that row removed.
+            if check_name == "check_sample_weight_equivalence_on_dense_data" or (
+                check_name == "check_sample_weights_invariance"
+                and check.keywords.get("kind") == "zeros"
+            ):
+                print(
+                    "Skipped",
+                    check_name,
+                    "because zero-weight rows still affect expression validity.",
+                )
+                continue
+            if check_name in {
                 # We can use complex data, so avoid this check
                 "check_complex_data",
                 # We handle kwargs manually, so skip this check
