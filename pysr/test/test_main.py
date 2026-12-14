@@ -22,6 +22,7 @@ from unittest import mock
 import numpy as np
 import pandas as pd
 import sympy  # type: ignore
+from sklearn.model_selection import GridSearchCV
 
 try:
     from sklearn.utils.estimator_checks import estimator_checks_generator
@@ -135,6 +136,57 @@ class TestPipeline(unittest.TestCase):
         model.fit(self.X, y, weights=np.ones_like(y))
         self.assertEqual(model.nout_, 1)
         self.assertEqual(model.predict(self.X).shape, (len(y),))
+
+    def test_sample_weight_grid_search(self):
+        X = self.X[:16, :2]
+        y = X[:, 0].copy()
+        y[:4] += 100
+        weights = pd.Series(np.ones(len(X)))
+        weights.iloc[:4] = 0
+        model = PySRRegressor(
+            niterations=0,
+            guesses=["x0"],
+            parallelism="serial",
+            progress=False,
+            temp_equation_file=True,
+        )
+        search = GridSearchCV(model, {}, cv=2, error_score="raise")
+
+        search.fit(X, y, sample_weight=weights)
+
+        self.assertLessEqual(search.best_estimator_.get_best()["loss"], 1e-6)
+        np.testing.assert_allclose(search.predict(X), X[:, 0], atol=1e-6)
+
+    def test_multioutput_sample_weight(self):
+        X = self.X[:16, :2]
+        y = X.copy()
+        y[:4] += 100
+        weights = np.ones(len(X))
+        weights[:4] = 0
+        model = PySRRegressor(
+            niterations=0,
+            guesses=[["x0"], ["x1"]],
+            parallelism="serial",
+            progress=False,
+            temp_equation_file=True,
+        )
+
+        model.fit(X, y, sample_weight=weights)
+
+        for equation in model.get_best():
+            self.assertLessEqual(equation["loss"], 1e-6)
+        np.testing.assert_allclose(model.predict(X), X, atol=1e-6)
+
+    def test_sample_weight_rejects_explicit_weights(self):
+        y = self.X[:, 0]
+        weights = np.ones_like(y)
+        with self.assertRaisesRegex(ValueError, "weights.*sample_weight"):
+            PySRRegressor().fit(self.X, y, weights=weights, sample_weight=weights)
+
+    def test_sample_weight_requires_one_dimension(self):
+        y = self.X[:, 0]
+        with self.assertRaisesRegex(ValueError, "sample_weight.*one-dimensional"):
+            PySRRegressor().fit(self.X, y, sample_weight=np.ones((len(y), 1)))
 
     def test_multiprocessing_turbo_custom_objective(self):
         for loss_key in ["loss_function", "loss_function_expression"]:
