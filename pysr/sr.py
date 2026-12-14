@@ -2822,6 +2822,7 @@ class PySRRegressor(MultiOutputMixin, RegressorMixin, BaseEstimator):
         *,
         Xresampled=None,
         weights=None,
+        sample_weight=None,
         variable_names: ArrayLike[str] | None = None,
         complexity_of_variables: int | float | list[int | float] | None = None,
         X_units: ArrayLike[str] | None = None,
@@ -2847,6 +2848,11 @@ class PySRRegressor(MultiOutputMixin, RegressorMixin, BaseEstimator):
             for that particular element of `y`. Alternatively,
             if a custom `loss` was set, it will can be used
             in arbitrary ways.
+        sample_weight : array-like of shape (n_samples,), optional
+            Loss weights for the supplied samples. Each sample's weight
+            applies to every target for multi-output regression. At least one
+            weight must be nonzero. Specify only one of `weights` and
+            `sample_weight`.
         variable_names : list[str]
             A list of names for the variables, rather than "x0", "x1", etc.
             If `X` is a pandas dataframe, the column names will be used
@@ -2868,6 +2874,13 @@ class PySRRegressor(MultiOutputMixin, RegressorMixin, BaseEstimator):
         self : object
             Fitted estimator.
         """
+        if sample_weight is not None:
+            if weights is not None:
+                raise ValueError("Specify only one of `weights` and `sample_weight`.")
+            weights = np.asarray(sample_weight)
+            if weights.ndim != 1:
+                raise ValueError("`sample_weight` must be one-dimensional.")
+
         # Init attributes that are not specified in BaseEstimator
         if self.warm_start and hasattr(self, "julia_state_stream_"):
             pass
@@ -2919,6 +2932,11 @@ class PySRRegressor(MultiOutputMixin, RegressorMixin, BaseEstimator):
             X_units,
             y_units,
         )
+        if sample_weight is not None:
+            if not np.any(weights):
+                raise ValueError("`sample_weight` cannot be all zero.")
+            if y.ndim == 2:
+                weights = np.broadcast_to(weights[:, None], y.shape)
 
         total_populations = self.populations * self.nout_
         if (
