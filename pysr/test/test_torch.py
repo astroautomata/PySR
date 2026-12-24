@@ -133,6 +133,10 @@ class TestTorch(unittest.TestCase):
             "max(max(x0, x1), x2)",
             "min(x0, 0.5)",
             "clamp(x0, -0.5, 0.5)",
+            # A condition on another comparison gives a SymPy ITE
+            "logical_or(greater(x0, x1), x2)",
+            "logical_and(x2, less(x0, x1))",
+            "greater(x0, relu(x1))",
         ]:
             with self.subTest(equation=equation):
                 expression = pysr.export_sympy.pysr2sympy(

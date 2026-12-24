@@ -50,6 +50,7 @@ _jnp_func_lookup = {
     sympy.And: "jnp.logical_and",
     sympy.Or: "jnp.logical_or",
     sympy.Not: "jnp.logical_not",
+    sympy.ITE: "jnp.where",
     sympy.Max: "jnp.maximum",
     sympy.Min: "jnp.minimum",
     sympy.Mod: "jnp.mod",
