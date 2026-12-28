@@ -144,6 +144,22 @@ class TestTorch(unittest.TestCase):
                     module(self.torch.tensor(X)).detach().numpy(), expected
                 )
 
+    def test_erfc_and_gamma_operators(self):
+        # Steps of 0.25 hit 0 and the gamma poles at -1, -2 and -3.
+        x0 = np.linspace(-3.75, 3.75, 31)
+        X = np.stack([x0, x0, x0], axis=1)
+        symbols = sympy.symbols("x0 x1 x2")
+        for equation in ["erfc(x0)", "gamma(x0)"]:
+            with self.subTest(equation=equation):
+                expression = pysr.export_sympy.pysr2sympy(
+                    equation, feature_names_in=["x0", "x1", "x2"]
+                )
+                expected = sympy.lambdify(symbols, expression)(*X.T) * np.ones(len(X))
+                module = sympy2torch(expression, symbols)
+                np.testing.assert_allclose(
+                    module(self.torch.tensor(X)).detach().numpy(), expected
+                )
+
     def test_extra_mappings_take_precedence(self):
         x, y = sympy.symbols("x y")
         module = sympy2torch(

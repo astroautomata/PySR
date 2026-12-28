@@ -43,6 +43,7 @@ _jnp_func_lookup = {
     # Note: May raise error for ints and complexes
     sympy.erf: "jsp.erf",
     sympy.erfc: "jsp.erfc",
+    sympy.gamma: "jsp.gamma",
     sympy.StrictLessThan: "jnp.less",
     sympy.StrictGreaterThan: "jnp.greater",
     sympy.LessThan: "jnp.less_equal",

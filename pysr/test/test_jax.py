@@ -118,6 +118,23 @@ class TestJAX(unittest.TestCase):
                     np.array(f(self.jnp.array(X), params)), expected, rtol=1e-6
                 )
 
+    def test_erfc_and_gamma_operators(self):
+        # Steps of 0.25 hit 0 and the gamma poles at -1, -2 and -3.
+        x0 = np.linspace(-3.75, 3.75, 31)
+        X = np.stack([x0, x0, x0], axis=1)
+        symbols = sympy.symbols("x0 x1 x2")
+        for equation in ["erfc(x0)", "gamma(x0)"]:
+            with self.subTest(equation=equation):
+                expression = pysr.export_sympy.pysr2sympy(
+                    equation, feature_names_in=["x0", "x1", "x2"]
+                )
+                expected = sympy.lambdify(symbols, expression)(*X.T) * np.ones(len(X))
+                f, params = sympy2jax(expression, symbols)
+                # JAX computes in float32 by default, so gamma is off by ~1e-6.
+                np.testing.assert_allclose(
+                    np.array(f(self.jnp.array(X), params)), expected, rtol=1e-5
+                )
+
     def test_avoid_simplification(self):
         ex = pysr.export_sympy.pysr2sympy(
             "square(exp(sign(0.44796443))) + 1.5 * x1",

@@ -39,6 +39,15 @@ def _initialize_torch():
                 result = torch.where(condition, value, result)
             return result
 
+        def _gamma(x):
+            # PyTorch has no gamma function, so rebuild it from lgamma, which
+            # drops the sign: Gamma(x) is negative where floor(x) is odd and
+            # x < 0. Like SymPy's NumPy export, give NaN at the poles x = -1, -2, ...
+            sign = torch.where((x > 0) | (torch.floor(x) % 2 == 0), 1.0, -1.0)
+            gamma = sign * torch.exp(torch.lgamma(x))
+            is_pole = (x < 0) & (x == torch.floor(x))
+            return torch.where(is_pole, torch.nan, gamma)
+
         _global_func_lookup = {
             sympy.Mul: _reduce(torch.mul),
             sympy.Add: _reduce(torch.add),
@@ -73,6 +82,8 @@ def _initialize_torch():
             sympy.arg: torch.angle,
             # Note: May raise error for ints and complexes
             sympy.erf: torch.erf,
+            sympy.erfc: torch.erfc,
+            sympy.gamma: _gamma,
             sympy.loggamma: torch.lgamma,
             sympy.Eq: torch.eq,
             sympy.Ne: torch.ne,
