@@ -399,7 +399,7 @@ If you have an idea for a new feature, don't hesitate to share it on the [issues
     <tr>
       <td align="center" valign="top" width="12.5%"><a href="https://github.com/BrotherHa"><img src="https://avatars.githubusercontent.com/u/190199534?v=4?s=50" width="50px;" alt="BrotherHa"/><br /><sub><b>BrotherHa</b></sub></a></td>
       <td align="center" valign="top" width="12.5%"><a href="https://wthompson.space"><img src="https://avatars.githubusercontent.com/u/7330605?v=4?s=50" width="50px;" alt="William Thompson"/><br /><sub><b>William Thompson</b></sub></a></td>
-      <td align="center" valign="top" width="12.5%"><a href="https://abzu.ai"><img src="https://avatars.githubusercontent.com/u/2547785?v=4?s=50" width="50px;" alt="Tom Jelen"/><br /><sub><b>Tom Jelen</b></sub></a></td>
+      <td align="center" valign="top" width="12.5%"><a href="https://github.com/tomjelen"><img src="https://avatars.githubusercontent.com/u/2547785?v=4?s=50" width="50px;" alt="Tom Jelen"/><br /><sub><b>Tom Jelen</b></sub></a></td>
       <td align="center" valign="top" width="12.5%"><a href="https://www.miguelromao.me/"><img src="https://avatars.githubusercontent.com/u/7794475?v=4?s=50" width="50px;" alt="Miguel Crispim Romao"/><br /><sub><b>Miguel Crispim Romao</b></sub></a></td>
       <td align="center" valign="top" width="12.5%"><a href="https://github.com/adienes"><img src="https://avatars.githubusercontent.com/u/51664769?v=4?s=50" width="50px;" alt="Andy Dienes"/><br /><sub><b>Andy Dienes</b></sub></a></td>
       <td align="center" valign="top" width="12.5%"><a href="https://singhharsh.in"><img src="https://avatars.githubusercontent.com/u/143034341?v=4?s=50" width="50px;" alt="Harsh Singh "/><br /><sub><b>Harsh Singh </b></sub></a></td>

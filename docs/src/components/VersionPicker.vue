@@ -1,4 +1,4 @@
-<!-- Adapted from https://github.com/MakieOrg/Makie.jl/blob/master/docs/src/.vitepress/theme/VersionPicker.vue -->
+<!-- Adapted from https://github.com/MakieOrg/Makie.jl/blob/378f07a16d05e6ef547926b136ce3a90abef4fd0/docs/src/.vitepress/theme/VersionPicker.vue -->
 
 <script setup lang="ts">
 import { ref, onMounted, computed} from 'vue'
