@@ -42,8 +42,10 @@ def _initialize_torch():
         def _gamma(x):
             # PyTorch has no gamma function, so rebuild it from lgamma, which
             # drops the sign: Gamma(x) is negative where floor(x) is odd and
-            # x < 0. Like SymPy's NumPy export, give NaN at the poles x = -1, -2, ...
-            sign = torch.where((x > 0) | (torch.floor(x) % 2 == 0), 1.0, -1.0)
+            # x < 0. Like JAX and recent SciPy, give NaN at the poles x = -1, -2, ...
+            # Build the sign in x's dtype so half-precision inputs stay half precision.
+            is_positive = (x > 0) | (torch.floor(x) % 2 == 0)
+            sign = torch.where(is_positive, 1.0, -1.0).to(x.dtype)
             gamma = sign * torch.exp(torch.lgamma(x))
             is_pole = (x < 0) & (x == torch.floor(x))
             return torch.where(is_pole, torch.nan, gamma)

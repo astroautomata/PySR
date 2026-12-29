@@ -155,10 +155,15 @@ class TestTorch(unittest.TestCase):
                     equation, feature_names_in=["x0", "x1", "x2"]
                 )
                 expected = sympy.lambdify(symbols, expression)(*X.T) * np.ones(len(X))
+                if equation == "gamma(x0)":
+                    # SciPy 1.14 and older give +inf at the poles, newer SciPy NaN.
+                    expected[(x0 < 0) & (x0 == np.floor(x0))] = np.nan
                 module = sympy2torch(expression, symbols)
                 np.testing.assert_allclose(
                     module(self.torch.tensor(X)).detach().numpy(), expected
                 )
+                half = module(self.torch.tensor(X, dtype=self.torch.float16))
+                self.assertEqual(half.dtype, self.torch.float16)
 
     def test_extra_mappings_take_precedence(self):
         x, y = sympy.symbols("x y")
