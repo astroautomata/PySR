@@ -118,6 +118,40 @@ class TestJAX(unittest.TestCase):
                     np.array(f(self.jnp.array(X), params)), expected, rtol=1e-6
                 )
 
+    def test_string_symbols_equality_unevaluated_and_div_mapping(self):
+        x, y = sympy.symbols("x y")
+        X = np.array([[1.0, 1.0], [1.0, 2.0], [-1.0, -1.0]])
+
+        f, params = sympy2jax(x + 2.0 * y, ["x", "y"])
+        np.testing.assert_allclose(
+            np.asarray(f(self.jnp.array(X), params)), X[:, 0] + 2.0 * X[:, 1]
+        )
+
+        for rel, expected in [
+            (sympy.Eq(x, y), np.array([1.0, 0.0, 1.0])),
+            (sympy.Ne(x, y), np.array([0.0, 1.0, 0.0])),
+        ]:
+            with self.subTest(relation=rel.func.__name__):
+                expression = sympy.Piecewise((1.0, rel), (0.0, True))
+                f, params = sympy2jax(expression, [x, y])
+                np.testing.assert_allclose(
+                    np.asarray(f(self.jnp.array(X), params)), expected
+                )
+
+        uneval_expr = sympy.UnevaluatedExpr(sympy.Float(2.5)) + x
+        f, params = sympy2jax(uneval_expr, [x, y])
+        self.assertEqual(len(params), 0)
+        np.testing.assert_allclose(
+            np.asarray(f(self.jnp.array(X), params)), 2.5 + X[:, 0]
+        )
+
+        with self.assertRaises(ValueError):
+            sympy2jax(sympy.UnevaluatedExpr(x), [x])
+
+        div_mapping = pysr.export_jax._jnp_func_lookup[sympy.div]
+        self.assertEqual(div_mapping, "jnp.divide")
+        self.assertTrue(callable(getattr(self.jnp, div_mapping.split(".")[-1])))
+
     def test_avoid_simplification(self):
         ex = pysr.export_sympy.pysr2sympy(
             "square(exp(sign(0.44796443))) + 1.5 * x1",

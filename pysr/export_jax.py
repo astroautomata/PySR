@@ -11,7 +11,7 @@ ADD = 1
 _jnp_func_lookup = {
     sympy.Mul: MUL,
     sympy.Add: ADD,
-    sympy.div: "jnp.div",
+    sympy.div: "jnp.divide",
     sympy.Abs: "jnp.abs",
     sympy.sign: "jnp.sign",
     # Note: May raise error for ints.
@@ -47,6 +47,8 @@ _jnp_func_lookup = {
     sympy.StrictGreaterThan: "jnp.greater",
     sympy.LessThan: "jnp.less_equal",
     sympy.GreaterThan: "jnp.greater_equal",
+    sympy.Eq: "jnp.equal",
+    sympy.Ne: "jnp.not_equal",
     sympy.And: "jnp.logical_and",
     sympy.Or: "jnp.logical_or",
     sympy.Not: "jnp.logical_not",
@@ -67,12 +69,14 @@ def sympy2jaxtext(expr, parameters, symbols_in, extra_jax_mappings=None):
         expr.func, sympy.NumberSymbol
     ):
         return f"{float(expr)}"
+    elif issubclass(expr.func, sympy.UnevaluatedExpr):
+        if len(expr.args) != 1 or not issubclass(expr.args[0].func, sympy.Float):
+            raise ValueError("UnevaluatedExpr should only be used to wrap floats.")
+        return f"{float(expr.args[0])}"
     elif issubclass(expr.func, sympy.Integer):
         return f"{int(expr)}"
     elif issubclass(expr.func, sympy.Symbol):
-        return (
-            f"X[:, {[i for i in range(len(symbols_in)) if symbols_in[i] == expr][0]}]"
-        )
+        return f"X[:, {[i for i in range(len(symbols_in)) if str(symbols_in[i]) == str(expr)][0]}]"
     elif expr is sympy.true or expr is sympy.false:
         return str(bool(expr))
     if extra_jax_mappings is None:
