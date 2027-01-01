@@ -3448,9 +3448,20 @@ def idx_model_selection(equations: pd.DataFrame, model_selection: str):
     if model_selection == "accuracy":
         chosen_idx = equations["loss"].idxmin()
     elif model_selection == "best":
-        threshold = 1.5 * equations["loss"].min()
-        filtered_equations = equations.query(f"loss <= {threshold}")
-        chosen_idx = filtered_equations["score"].idxmax()
+        if equations.empty:
+            raise ValueError("Cannot select an equation from an empty DataFrame.")
+        min_loss = equations["loss"].min()
+        if pd.isna(min_loss):
+            chosen_idx = equations.index[0]
+        elif min_loss < 0:
+            chosen_idx = equations["loss"].idxmin()
+        else:
+            threshold = 1.5 * min_loss
+            filtered_equations = equations[equations["loss"] <= threshold]
+            if filtered_equations["score"].isna().all():
+                chosen_idx = filtered_equations["loss"].idxmin()
+            else:
+                chosen_idx = filtered_equations["score"].idxmax()
     elif model_selection == "score":
         chosen_idx = equations["score"].idxmax()
     else:

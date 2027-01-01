@@ -1634,6 +1634,31 @@ class TestBest(unittest.TestCase):
         idx_score = idx_model_selection(equations, "score")
         self.assertEqual(idx_score, 1)
 
+    def test_best_selection_with_nan_and_negative_losses(self):
+        all_nan = pd.DataFrame({"loss": [np.nan, np.nan], "score": [0.0, np.nan]})
+        self.assertEqual(idx_model_selection(all_nan, "best"), 0)
+
+        leading_nan = pd.DataFrame(
+            {"loss": [np.nan, 0.5, 0.1], "score": [0.0, np.nan, np.nan]}
+        )
+        self.assertEqual(idx_model_selection(leading_nan, "best"), 2)
+
+        negative = pd.DataFrame({"loss": [-10.0, -8.0], "score": [0.0, np.inf]})
+        self.assertEqual(idx_model_selection(negative, "best"), 0)
+
+        # Exact float32 boundary check: 1.5 * float32(0.2) == float32(0.3)
+        boundary = pd.DataFrame(
+            {
+                "loss": np.array([0.3, 0.2], dtype=np.float32),
+                "score": [0.0, 0.5],
+            }
+        )
+        self.assertEqual(idx_model_selection(boundary, "best"), 1)
+
+        empty = pd.DataFrame({"loss": [], "score": []})
+        with self.assertRaisesRegex(ValueError, "empty DataFrame"):
+            idx_model_selection(empty, "best")
+
 
 class TestFeatureSelection(unittest.TestCase):
     def setUp(self):
