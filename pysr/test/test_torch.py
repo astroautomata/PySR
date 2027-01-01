@@ -144,6 +144,21 @@ class TestTorch(unittest.TestCase):
                     module(self.torch.tensor(X)).detach().numpy(), expected
                 )
 
+    def test_heaviside_preserves_dtype(self):
+        x = sympy.symbols("x")
+        X = np.array([[-1.0], [0.0], [2.0]])
+        for expr, expected in [
+            (sympy.Heaviside(x), np.array([0.0, 0.5, 1.0])),
+            (sympy.Heaviside(x, 0), np.array([0.0, 0.0, 1.0])),
+            (sympy.Heaviside(x, 1), np.array([0.0, 1.0, 1.0])),
+        ]:
+            module = sympy2torch(expr, [x])
+            for dtype in (self.torch.float16, self.torch.float32, self.torch.float64):
+                with self.subTest(expr=str(expr), dtype=dtype):
+                    out = module(self.torch.tensor(X, dtype=dtype))
+                    self.assertEqual(out.dtype, dtype)
+                    np.testing.assert_allclose(out.detach().numpy(), expected)
+
     def test_extra_mappings_take_precedence(self):
         x, y = sympy.symbols("x y")
         module = sympy2torch(

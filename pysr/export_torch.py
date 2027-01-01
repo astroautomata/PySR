@@ -32,6 +32,15 @@ def _initialize_torch():
 
         torch = _torch
 
+        def _heaviside(input, values=None):
+            if values is None:
+                values = 0.5
+            if not isinstance(values, torch.Tensor):
+                values = torch.as_tensor(values, dtype=input.dtype, device=input.device)
+            elif values.dtype != input.dtype or values.device != input.device:
+                values = values.to(dtype=input.dtype, device=input.device)
+            return torch.heaviside(input, values)
+
         def _piecewise(*pairs):
             # SymPy gives NaN where no condition holds.
             result = torch.tensor(float("nan"))
@@ -86,7 +95,7 @@ def _initialize_torch():
             sympy.Max: _reduce(torch.maximum),
             sympy.Min: _reduce(torch.minimum),
             sympy.Mod: torch.remainder,
-            sympy.Heaviside: torch.heaviside,
+            sympy.Heaviside: _heaviside,
             sympy.core.numbers.Half: (lambda: 0.5),
             sympy.core.numbers.One: (lambda: 1.0),
             sympy.Piecewise: _piecewise,
