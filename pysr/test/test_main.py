@@ -1789,6 +1789,37 @@ class TestMiscellaneous(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "one name per feature"):
             _check_assertions(X, True, ["a"], None, None, X[:, 0], None, None, False)
 
+    def test_variable_names_as_numpy_array(self):
+        rng = np.random.RandomState(0)
+        X = rng.randn(20, 2)
+        y = X[:, 0] * 2.0 + 1.0
+
+        model = PySRRegressor(
+            niterations=1,
+            populations=2,
+            maxsize=7,
+            progress=False,
+            verbosity=0,
+            parallelism="serial",
+            temp_equation_file=True,
+        )
+        model.fit(X, y, variable_names=np.array(["feat_a", "feat_b"]))
+        np.testing.assert_array_equal(model.feature_names_in_, ["feat_a", "feat_b"])
+        self.assertEqual(model.predict(X).shape, (20,))
+
+        with self.assertWarnsRegex(UserWarning, "Spaces in `variable_names`"):
+            model.fit(X, y, variable_names=np.array(["feat a", "feat b"]))
+        np.testing.assert_array_equal(model.feature_names_in_, ["feat_a", "feat_b"])
+
+        df = pd.DataFrame(X, columns=["col_a", "col_b"])
+        with self.assertWarnsRegex(UserWarning, "`variable_names` has been reset"):
+            model.fit(df, y, variable_names=np.array(["feat_a", "feat_b"]))
+        np.testing.assert_array_equal(model.feature_names_in_, ["col_a", "col_b"])
+
+        with self.assertWarnsRegex(UserWarning, "`variable_names` has been reset"):
+            model.fit(df, y, variable_names=[])
+        np.testing.assert_array_equal(model.feature_names_in_, ["col_a", "col_b"])
+
     def test_equations_with_quoted_constants_are_read(self):
         """Equations holding string constants arrive with doubled quotes."""
         output_directory = tempfile.mkdtemp()
