@@ -805,6 +805,62 @@ class TestPipeline(unittest.TestCase):
             y_test = model.predict(X, 2)
             np.testing.assert_allclose(y_truth, y_test)
 
+    def test_load_model_multi_output_csv(self):
+        csv_out1 = 'Complexity,Loss,Equation\n1,0.5,"1.0"\n3,0.0,"x0"\n'
+        csv_out2 = 'Complexity,Loss,Equation\n1,0.5,"2.0"\n3,0.0,"2.0 * x1"\n'
+
+        for use_backup in [False, True]:
+            with tempfile.TemporaryDirectory() as tmpdir:
+                run_dir = Path(tmpdir) / "multi_run"
+                run_dir.mkdir()
+                suffix = ".csv.bak" if use_backup else ".csv"
+                (run_dir / f"hall_of_fame_output1{suffix}").write_text(
+                    csv_out1, encoding="utf-8"
+                )
+                (run_dir / f"hall_of_fame_output2{suffix}").write_text(
+                    csv_out2, encoding="utf-8"
+                )
+
+                model = PySRRegressor.from_file(
+                    run_directory=run_dir,
+                    n_features_in=2,
+                    nout=2,
+                    binary_operators=["+", "-", "*", "/"],
+                )
+                self.assertIsInstance(model.equations_, list)
+                self.assertEqual(len(model.equations_), 2)
+
+                X = np.array([[3.0, 4.0], [-1.5, 2.5]])
+                np.testing.assert_allclose(model.predict(X), X * np.array([1.0, 2.0]))
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            run_dir = Path(tmpdir) / "missing_second"
+            run_dir.mkdir()
+            (run_dir / "hall_of_fame_output1.csv").write_text(
+                csv_out1, encoding="utf-8"
+            )
+            with self.assertRaisesRegex(
+                FileNotFoundError, "hall_of_fame_output2\\.csv"
+            ):
+                PySRRegressor.from_file(
+                    run_directory=run_dir,
+                    n_features_in=2,
+                    nout=2,
+                    binary_operators=["+", "-", "*", "/"],
+                )
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            run_dir = Path(tmpdir) / "invalid_nout"
+            run_dir.mkdir()
+            (run_dir / "hall_of_fame.csv").write_text(csv_out1, encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "`nout` must be at least 1"):
+                PySRRegressor.from_file(
+                    run_directory=run_dir,
+                    n_features_in=2,
+                    nout=0,
+                    binary_operators=["+", "-", "*", "/"],
+                )
+
     def test_load_model_simple(self):
         # Test that we can simply load a model from its equation file.
         y = self.X[:, [0, 1]] ** 2

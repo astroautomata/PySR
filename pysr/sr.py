@@ -1494,13 +1494,30 @@ class PySRRegressor(MultiOutputMixin, RegressorMixin, BaseEstimator):
                     "TypeSpec models require the original `checkpoint.pkl`; "
                     "CSV-only reconstruction is not supported."
                 )
-            csv_filename = Path(run_directory) / "hall_of_fame.csv"
-            csv_filename_bak = Path(run_directory) / "hall_of_fame.csv.bak"
-            if not csv_filename.exists() and not csv_filename_bak.exists():
-                raise FileNotFoundError(
-                    f"Hall of fame file `{csv_filename}` or `{csv_filename_bak}` does not exist. "
-                    "Please pass a `run_directory` containing a valid checkpoint file."
-                )
+            if nout < 1:
+                raise ValueError("`nout` must be at least 1.")
+            if nout == 1:
+                csv_filename = Path(run_directory) / "hall_of_fame.csv"
+                csv_filename_bak = Path(run_directory) / "hall_of_fame.csv.bak"
+                if not csv_filename.exists() and not csv_filename_bak.exists():
+                    raise FileNotFoundError(
+                        f"Hall of fame file `{csv_filename}` or `{csv_filename_bak}` does not exist. "
+                        "Please pass a `run_directory` containing a valid checkpoint file."
+                    )
+            else:
+                missing_files = []
+                for i in range(1, nout + 1):
+                    out_csv = Path(run_directory) / f"hall_of_fame_output{i}.csv"
+                    out_csv_bak = (
+                        Path(run_directory) / f"hall_of_fame_output{i}.csv.bak"
+                    )
+                    if not out_csv.exists() and not out_csv_bak.exists():
+                        missing_files.append(f"`{out_csv}` or `{out_csv_bak}`")
+                if missing_files:
+                    raise FileNotFoundError(
+                        f"Hall of fame file(s) {', '.join(missing_files)} do not exist. "
+                        "Please pass a `run_directory` containing a valid checkpoint file."
+                    )
             if (
                 operators is None
                 and binary_operators is None
