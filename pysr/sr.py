@@ -1462,6 +1462,13 @@ class PySRRegressor(MultiOutputMixin, RegressorMixin, BaseEstimator):
             with open(pkl_filename, "rb") as f:
                 model = cast("PySRRegressor", pkl.load(f))
 
+            run_path = Path(run_directory)
+            if not run_path.name:
+                run_path = run_path.resolve()
+            model.output_directory_ = str(run_path.parent)
+            model.run_id_ = run_path.name
+            model._clear_equation_file_contents()
+
             # Update any parameters if necessary, such as
             # extra_sympy_mappings:
             model.set_params(**pysr_kwargs)
