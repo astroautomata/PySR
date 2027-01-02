@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from abc import ABC, abstractmethod
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import InitVar, dataclass
 
 from .julia_helpers import jl_array
 from .julia_import import AnyValue, SymbolicRegression, jl
@@ -59,7 +59,7 @@ class _ParameterlessMutation(AbstractMutation):
         return getattr(SymbolicRegression, type(self).__name__)()
 
 
-@dataclass(frozen=True, init=False)
+@dataclass(frozen=True)
 class ConstantMutation(AbstractMutation):
     """Perturb a constant.
 
@@ -71,37 +71,13 @@ class ConstantMutation(AbstractMutation):
     Defaults match SymbolicRegression.jl.
     """
 
-    perturbation_factor: float
-    probability_flip_sign: float
+    perturbation_factor: float = 0.086
+    probability_negate: InitVar[float | None] = None
+    probability_flip_sign: float = 0.99
 
-    def __init__(
-        self,
-        perturbation_factor: float = 0.086,
-        probability_negate: float | None = None,
-        *,
-        probability_flip_sign: float | None = None,
-    ) -> None:
+    def __post_init__(self, probability_negate: float | None) -> None:
         if probability_negate is not None:
-            if probability_flip_sign is not None:
-                raise TypeError(
-                    "Pass only one of `probability_flip_sign` and the deprecated "
-                    "`probability_negate`."
-                )
-            probability_flip_sign = 1 - probability_negate
-        elif probability_flip_sign is None:
-            probability_flip_sign = 0.99
-        object.__setattr__(self, "perturbation_factor", perturbation_factor)
-        object.__setattr__(self, "probability_flip_sign", probability_flip_sign)
-
-    def __setstate__(self, state: dict[str, float]) -> None:
-        # Pickles from before the rename store `probability_negate`.
-        if "probability_negate" in state:
-            state["probability_flip_sign"] = 1 - state.pop("probability_negate")
-        self.__dict__.update(state)
-
-    @property
-    def probability_negate(self) -> float:
-        return 1 - self.probability_flip_sign
+            object.__setattr__(self, "probability_flip_sign", 1 - probability_negate)
 
     def julia_mutation(self) -> AnyValue:
         return SymbolicRegression.ConstantMutation(

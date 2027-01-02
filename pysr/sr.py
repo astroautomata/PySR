@@ -101,7 +101,6 @@ except ImportError:
 
 
 _CHECKPOINT_SCHEMA_VERSION = 3
-_DEFAULT_PROBABILITY_FLIP_CONSTANT_SIGN = 0.99257
 
 ALREADY_RAN = False
 
@@ -1165,7 +1164,7 @@ class PySRRegressor(MultiOutputMixin, RegressorMixin, BaseEstimator):
         optimize_probability: float = 0.14,
         optimizer_iterations: int = 8,
         perturbation_factor: float = 0.129,
-        probability_flip_constant_sign: float = _DEFAULT_PROBABILITY_FLIP_CONSTANT_SIGN,
+        probability_flip_constant_sign: float = 0.99257,
         tournament_selection_n: int = 15,
         tournament_selection_p: float = 0.982,
         parallelism: (
@@ -1360,15 +1359,7 @@ class PySRRegressor(MultiOutputMixin, RegressorMixin, BaseEstimator):
                         FutureWarning,
                     )
                 elif k == "probability_negate_constant":
-                    if (
-                        probability_flip_constant_sign
-                        != _DEFAULT_PROBABILITY_FLIP_CONSTANT_SIGN
-                    ):
-                        raise TypeError(
-                            "Pass only one of `probability_flip_constant_sign` and the "
-                            "deprecated `probability_negate_constant`."
-                        )
-                    self.probability_negate_constant = v
+                    self.probability_flip_constant_sign = 1 - v
                 elif k == "multithreading":
                     # Specific advice given in `_map_parallelism_params`
                     self.multithreading: bool | None = v
@@ -1676,23 +1667,10 @@ class PySRRegressor(MultiOutputMixin, RegressorMixin, BaseEstimator):
             )
         # Checkpoints from before the rename store `probability_negate_constant`.
         if "probability_negate_constant" in state:
-            self.probability_negate_constant = state.pop("probability_negate_constant")
-        self.__dict__.update(state)
-
-    def set_params(self, **params):
-        if "probability_negate_constant" in params:
-            params["probability_flip_constant_sign"] = 1 - params.pop(
+            state["probability_flip_constant_sign"] = 1 - state.pop(
                 "probability_negate_constant"
             )
-        return super().set_params(**params)
-
-    @property
-    def probability_negate_constant(self) -> float:
-        return 1 - self.probability_flip_constant_sign
-
-    @probability_negate_constant.setter
-    def probability_negate_constant(self, value: float) -> None:
-        self.probability_flip_constant_sign = 1 - value
+        self.__dict__.update(state)
 
     def _checkpoint(self):
         """Save the model's current state to a checkpoint file.
