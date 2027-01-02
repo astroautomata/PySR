@@ -28,6 +28,7 @@ Getting started. Otherwise, choose the topic that matches your task.
 ## [Physics and units](/examples/physics)
 
 - [Dimensional constraints](/examples/physics#dimensional-constraints): attach physical units to the search problem.
+- [Dimensionless groups (Buckingham pi)](/examples/physics#dimensionless-groups-buckingham-pi): search over dimensionless combinations of the inputs, then restore the units.
 - [Using differential operators](/examples/physics#using-differential-operators): include derivatives in an expression template.
 - [Discovering a PDE](/examples/physics#discovering-a-pde): search for a differential equation using sampled field data.
 
