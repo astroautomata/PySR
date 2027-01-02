@@ -3647,7 +3647,7 @@ def _map_parallelism_params(
     if using_new and using_old:
         raise ValueError(
             "Cannot mix old and new parallelism parameters. "
-            "Use either `parallelism` and `numprocs`, or `procs` and `multithreading`."
+            "Use either `parallelism` and `procs`, or `procs` and `multithreading`."
         )
     elif using_old:
         warnings.warn(
@@ -3655,12 +3655,17 @@ def _map_parallelism_params(
             "of `parallelism: Literal['multithreading', 'serial', 'multiprocessing']`.\n"
             "Previous usage of `multithreading=True` (default) is now `parallelism='multithreading'`; "
             "`multithreading=False, procs=0` is now `parallelism='serial'`; and "
-            "`multithreading=True, procs={int}` is now `parallelism='multiprocessing', procs={int}`."
+            "`multithreading=False, procs={int}` is now `parallelism='multiprocessing', procs={int}`."
         )
-        if multithreading:
+        if procs is not None and (isinstance(procs, bool) or procs < 0):
+            raise ValueError("`procs` must be a non-negative integer.")
+        if procs == 0:
             _parallelism: Literal["multithreading", "multiprocessing", "serial"] = (
-                "multithreading"
+                "serial"
             )
+            _procs = None
+        elif multithreading:
+            _parallelism = "multithreading"
             _procs = None
         elif procs is not None and procs > 0:
             _parallelism = "multiprocessing"
@@ -3675,7 +3680,7 @@ def _map_parallelism_params(
         _procs = procs
     else:
         _parallelism = "multithreading"
-        _procs = None
+        _procs = procs
 
     if _parallelism not in {"serial", "multithreading", "multiprocessing"}:
         raise ValueError(
@@ -3683,15 +3688,20 @@ def _map_parallelism_params(
         )
     elif _parallelism == "serial" and _procs is not None:
         warnings.warn(
-            "`numprocs` is specified but will be ignored since `parallelism='serial'`"
+            "`procs` is specified but will be ignored since `parallelism='serial'`"
         )
         _procs = None
-    elif parallelism == "multithreading" and _procs is not None:
+    elif _parallelism == "multithreading" and _procs is not None:
         warnings.warn(
-            "`numprocs` is specified but will be ignored since `parallelism='multithreading'`"
+            "`procs` is specified but will be ignored since `parallelism='multithreading'`"
         )
         _procs = None
-    elif parallelism == "multiprocessing" and _procs is None:
-        _procs = cpu_count()
+    elif _parallelism == "multiprocessing":
+        if _procs is None:
+            _procs = cpu_count()
+        elif isinstance(_procs, bool) or _procs < 1:
+            raise ValueError(
+                "`procs` must be a positive integer when `parallelism='multiprocessing'`"
+            )
 
     return _parallelism, _procs
