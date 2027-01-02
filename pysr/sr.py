@@ -2433,7 +2433,6 @@ class PySRRegressor(MultiOutputMixin, RegressorMixin, BaseEstimator):
                     "To use cluster managers, you must set `parallelism='multiprocessing'`."
                 )
 
-        has_active_constraints = False
         if constraints is not None:
             _constraints = _process_constraints(
                 operators=operators,
@@ -2444,14 +2443,9 @@ class PySRRegressor(MultiOutputMixin, RegressorMixin, BaseEstimator):
             constraints_by_arity = {}
             for arity in range(1, max_arity + 1):
                 if arity in operators and operators[arity]:
-                    arity_constraints = [_constraints[op] for op in operators[arity]]
-                    constraints_by_arity[arity] = arity_constraints
-                    if not has_active_constraints:
-                        unconstrained = -1 if arity == 1 else (-1,) * arity
-                        has_active_constraints = any(
-                            constraint != unconstrained
-                            for constraint in arity_constraints
-                        )
+                    constraints_by_arity[arity] = [
+                        _constraints[op] for op in operators[arity]
+                    ]
                 else:
                     constraints_by_arity[arity] = []
         else:
@@ -2615,8 +2609,13 @@ class PySRRegressor(MultiOutputMixin, RegressorMixin, BaseEstimator):
             tuple(jl_operators_dict.values())
         )
 
+        # Build constraints dict with same structure
         jl_constraints_dict = None
-        if has_active_constraints:
+        if any(
+            constraint not in (-1, (-1,) * arity)
+            for arity, arity_constraints in constraints_by_arity.items()
+            for constraint in arity_constraints or ()
+        ):
             jl_constraints_dict = jl.Dict[jl.Int, jl.Vector]()
             for arity in range(1, max_arity + 1):
                 if constraints_by_arity[arity] is not None:
