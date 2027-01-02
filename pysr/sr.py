@@ -3060,31 +3060,57 @@ class PySRRegressor(MultiOutputMixin, RegressorMixin, BaseEstimator):
 
         if has_type_spec:
             X = prepare_type_spec_prediction_data(self, X)
-        else:
-            if not isinstance(X, pd.DataFrame):
-                X = pd.DataFrame(check_array(X))
+        elif isinstance(X, pd.DataFrame):
             if isinstance(X.columns, pd.RangeIndex):
                 if self.selection_mask_ is not None:
                     X = X[X.columns[self.selection_mask_]]
                 X = X.copy(deep=False)
                 X.columns = self.feature_names_in_
 
-            columns = X.columns.astype(str)
-            if columns.str.contains(" ").any():
+            if any(" " in str(c) for c in X.columns):
                 X = X.copy()
-                X.columns = columns.str.replace(" ", "_")
+                X.columns = X.columns.astype(str).str.replace(" ", "_")
                 warnings.warn(
                     "Spaces in DataFrame column names are not supported. "
                     "Spaces have been replaced with underscores. \n"
                     "Please rename the columns to valid names."
                 )
-            X = X.reindex(columns=self.feature_names_in_)
+            if not (
+                X.columns.is_unique
+                and len(X.columns) == len(self.feature_names_in_)
+                and all(a == b for a, b in zip(X.columns, self.feature_names_in_))
+            ):
+                X = X.reindex(columns=self.feature_names_in_)
             X = self._validate_data_X(X)
             if self.expression_spec_.evaluates_in_julia:
                 X = X.astype(self._get_precision_mapped_dtype(X))
             elif not np.issubdtype(X.dtype, np.inexact):
                 # Fit evaluates in floating point; integer inputs would overflow:
                 X = X.astype(np.float64)
+        else:
+            X = check_array(X)
+            selection_mask = self.selection_mask_
+            if (
+                selection_mask is not None
+                and not selection_mask.all()
+                and X.shape[1] == len(selection_mask)
+            ):
+                X = X[:, selection_mask]
+            expected_features = getattr(self, "n_features_in_", None)
+            if expected_features is None and self.feature_names_in_ is not None:
+                expected_features = len(self.feature_names_in_)
+            if expected_features is not None and X.shape[1] != expected_features:
+                raise ValueError(
+                    f"X has {X.shape[1]} features, but {self.__class__.__name__} "
+                    f"is expecting {expected_features} features as input."
+                )
+            if self.expression_spec_.evaluates_in_julia:
+                target_dtype = self._get_precision_mapped_dtype(X)
+                if X.dtype != target_dtype:
+                    X = X.astype(target_dtype, copy=False)
+            elif not np.issubdtype(X.dtype, np.inexact):
+                # Fit evaluates in floating point; integer inputs would overflow:
+                X = X.astype(np.float64, copy=False)
 
         try:
             if isinstance(best_equation, list):
@@ -3448,9 +3474,21 @@ def idx_model_selection(equations: pd.DataFrame, model_selection: str):
     if model_selection == "accuracy":
         chosen_idx = equations["loss"].idxmin()
     elif model_selection == "best":
-        threshold = 1.5 * equations["loss"].min()
-        filtered_equations = equations.query(f"loss <= {threshold}")
-        chosen_idx = filtered_equations["score"].idxmax()
+        losses = equations["loss"].to_numpy()
+        threshold = 1.5 * losses.min()
+        mask = losses <= threshold
+        candidates = np.flatnonzero(mask)
+        if candidates.size == 0:
+            chosen_idx = equations.loc[mask, "score"].idxmax()
+        else:
+            scores = equations["score"].to_numpy()
+            candidate_scores = scores[candidates]
+            if candidate_scores.dtype == object or np.isnan(candidate_scores).any():
+                chosen_idx = equations.loc[mask, "score"].idxmax()
+            else:
+                chosen_idx = equations.index[
+                    int(candidates[int(np.argmax(candidate_scores))])
+                ]
     elif model_selection == "score":
         chosen_idx = equations["score"].idxmax()
     else:
