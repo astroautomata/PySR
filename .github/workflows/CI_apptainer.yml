@@ -28,14 +28,12 @@ jobs:
 
     steps:
       - uses: actions/checkout@v7
-      - uses: eWaterCycle/setup-apptainer@v2
-        with:
-            apptainer-version: 1.3.0
+      - uses: eWaterCycle/setup-apptainer@v3
       - name: Build apptainer
-        run: sudo apptainer build --notest pysr.sif Apptainer.def
+        run: sudo "$(command -v apptainer)" build --notest pysr.sif Apptainer.def
       - name: Test apptainer
         run: |
           TMPDIR=$(mktemp -d)
           cp pysr.sif $TMPDIR
           cd $TMPDIR
-          sudo apptainer test ./pysr.sif
+          sudo "$(command -v apptainer)" test ./pysr.sif

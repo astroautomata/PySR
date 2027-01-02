@@ -129,7 +129,7 @@ spec = TemplateExpressionSpec(
 ```
 
 This form also supports optimizable parameter vectors through
-`parameters={"p": length}`. See [Template expressions](examples.md#template-expressions)
+`parameters={"p": length}`. See [Template expressions](examples/expression-specifications.md#template-expressions)
 for complete examples.
 
 ## Saved models and checkpoints
@@ -189,7 +189,7 @@ These constructor arguments are accepted but ignored with a warning:
   with `plugins=`. See the [API reference](api.md#mutations).
 - **Custom value types:** `TypeSpec` supports expressions over strings, vectors,
   tensors, structs, and other Julia value types. See
-  [Custom value types](examples.md#custom-value-types).
+  [Custom value types](examples/value-types.md#custom-value-types).
 - **Template parameters:** `TemplateExpressionSpec.parameters` supports learned
   scalar or category-indexed parameter vectors.
 - **Equation guesses:** seed a search with `guesses=["sin(x1 * 2.1)", ...]`.
