@@ -3172,7 +3172,6 @@ class PySRRegressor(MultiOutputMixin, RegressorMixin, BaseEstimator):
             raise ValueError(
                 f"`expression_spec={self.expression_spec_}` does not support latex export."
             )
-        self.refresh()
         sympy_representation = self.sympy(index=index)
         if self.nout_ > 1:
             output = []
@@ -3470,10 +3469,7 @@ def calculate_scores(df: pd.DataFrame) -> pd.DataFrame:
     lastMSE = None
     lastComplexity = 0
 
-    for _, row in df.iterrows():
-        curMSE = row["loss"]
-        curComplexity = row["complexity"]
-
+    for curMSE, curComplexity in zip(df["loss"].tolist(), df["complexity"].tolist()):
         if lastMSE is None:
             cur_score = 0.0
         else:
