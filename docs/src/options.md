@@ -23,14 +23,12 @@ may find useful include:
 These are described below.
 Also check out the [tuning page](tuning.md) for workflow tips.
 
-The program will output a pandas DataFrame containing the equations
-to `PySRRegressor.equations` containing the loss value
-and complexity.
+After fitting, `model.equations_` holds the equations, losses, and complexities
+in one pandas DataFrame, or a list of DataFrames for multiple outputs.
 
-It will also dump to a csv
-at the end of every iteration,
-which is `.hall_of_fame_{date_time}.csv` by default.
-It also prints the equations to stdout.
+During the search, PySR saves the best equations to `outputs/<run_id>/hall_of_fame.csv`
+for a single output. For multiple outputs, it writes `hall_of_fame_output1.csv`,
+`hall_of_fame_output2.csv`, and so on in the run directory.
 
 ## Model selection
 
@@ -90,14 +88,12 @@ each population stay closer to the best current equations.
 
 ## Processors
 
-One can adjust the number of workers used by Julia with the
-`procs` option. You should set this equal to the number of cores
-you want `pysr` to use.
+Set `parallelism="multiprocessing"` to use separate Julia processes,
+and `procs` to choose how many workers to start.
 
 ## Populations
 
-By default, `populations=15`, but you can set a different
-number of populations with this option.
+`populations` defaults to `31`.
 More populations may increase
 the diversity of equations discovered, though will take longer to train.
 However, it is usually more efficient to have `populations>procs`,
@@ -114,7 +110,7 @@ instead of the default.
 sigma = ...
 weights = 1/sigma**2
 
-model = PySRRegressor(procs=10)
+model = PySRRegressor(procs=10, parallelism="multiprocessing")
 model.fit(X, y, weights=weights)
 ```
 
@@ -125,9 +121,9 @@ constants, variables). `maxdepth` is by default not used, but can be set
 to control the maximum depth of an equation. These will make processing
 faster, as longer equations take longer to test.
 
-One can warm up the maxsize from a small number to encourage
-PySR to start simple, by using the `warmupMaxsize` argument.
-This specifies that maxsize increases every `warmupMaxsize`.
+Use `warmup_maxsize_by` to start with a lower complexity limit.
+For example, `warmup_maxsize_by=0.5` raises the limit to `maxsize`
+over the first half of the search cycles.
 
 ## Batching
 
@@ -177,8 +173,7 @@ You may change this by configuring the options:
 
 ## LaTeX and SymPy
 
-After running `model.fit(...)`, you can look at
-`model.equations` which is a pandas dataframe.
+After `model.fit(...)`, inspect the equations in `model.equations_`.
 The `sympy_format` column gives sympy equations,
 and the `lambda_format` gives callable functions.
 You can optionally pass a pandas dataframe to the callable function,
@@ -224,7 +219,10 @@ torch_model = model.pytorch()
 torch_model(X)
 ```
 
-**Warning: If you are using custom operators, you must define `extra_torch_mappings` or `extra_jax_mappings` (both are `dict` of callables) to provide an equivalent definition of the functions.** (At any time you can set these parameters or any others with `model.set_params`.)
+For custom SymPy functions the exporter does not recognize, supply PyTorch
+callables in `extra_torch_mappings` or JAX source strings in `extra_jax_mappings`.
+For example, `extra_jax_mappings={my_sympy_op: "jnp.square"}` uses `jnp.square`
+for a custom square operator. You can set either mapping with `model.set_params`.
 
 For JAX, you can equivalently call `model.jax()`
 This will return a dictionary containing a `'callable'` (a JAX function),
@@ -272,8 +270,8 @@ model.fit(..., weights=weights)
 Weights can be used in arbitrary ways:
 
 ```python
-model = PySRRegressor(..., weights=weights, elementwise_loss="myloss(x, y, w) = abs(x - y)^2/w^2")
-model.fit(..., weights=weights)
+model = PySRRegressor(elementwise_loss="myloss(x, y, w) = abs(x - y)^2/w^2")
+model.fit(X, y, weights=weights)
 ```
 
 Built-in loss (faster) (see [losses](https://julia.pysr.ai/dev/losses)).
@@ -286,20 +284,17 @@ PySRRegressor(..., elementwise_loss="LPDistLoss{3}()")
 Can also uses these losses for weighted (weighted-average):
 
 ```python
-model = PySRRegressor(..., weights=weights, elementwise_loss="LPDistLoss{3}()")
-model.fit(..., weights=weights)
+model = PySRRegressor(elementwise_loss="LPDistLoss{3}()")
+model.fit(X, y, weights=weights)
 ```
 
 ## Model loading
 
-PySR will automatically save a pickle file of the model state
-when you call `model.fit`, once before the search starts,
-and again after the search finishes. The filename will
-have the same base name as the input file, but with a `.pkl` extension.
-You can load the saved model state with:
+PySR saves the model state as `checkpoint.pkl` in the run directory
+(`outputs/<run_id>` by default). Pass the directory to `from_file`:
 
 ```python
-model = PySRRegressor.from_file(pickle_filename)
+model = PySRRegressor.from_file(run_directory="outputs/my_run")
 ```
 
 If you have a long-running job and would like to load the model

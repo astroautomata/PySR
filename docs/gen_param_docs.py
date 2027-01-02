@@ -38,10 +38,13 @@ def str_param_groups(param_groupings, params, cur_heading=2):
     elif isinstance(param_groupings, str):
         found_params.append(param_groupings)
 
-        default_value = re.search(
-            r"Default is `(.*)`", params[param_groupings].description
+        description = params[param_groupings].description
+        default = re.search(r"Default is (.+)", description)
+        clean_desc = (
+            description[: default.start()] + description[default.end() :]
+            if default
+            else description
         )
-        clean_desc = re.sub(r"Default is .*", "", params[param_groupings].description)
         # Prepend every line with 4 spaces:
         clean_desc = "\n".join("    " + line for line in clean_desc.splitlines())
         return (
@@ -49,8 +52,8 @@ def str_param_groups(param_groupings, params, cur_heading=2):
             + "\n\n"
             + clean_desc
             + (
-                "\n\n    " + f"*Default:* `{default_value.group(1)}`"
-                if default_value
+                f"\n\n    *Default:* {default.group(1).removesuffix('.')}"
+                if default
                 else ""
             )
         )
