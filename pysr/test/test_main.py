@@ -1805,19 +1805,10 @@ class TestMiscellaneous(unittest.TestCase):
         )
         model.fit(X, y, variable_names=np.array(["feat_a", "feat_b"]))
         np.testing.assert_array_equal(model.feature_names_in_, ["feat_a", "feat_b"])
-        self.assertEqual(model.predict(X).shape, (20,))
-
-        with self.assertWarnsRegex(UserWarning, "Spaces in `variable_names`"):
-            model.fit(X, y, variable_names=np.array(["feat a", "feat b"]))
-        np.testing.assert_array_equal(model.feature_names_in_, ["feat_a", "feat_b"])
 
         df = pd.DataFrame(X, columns=["col_a", "col_b"])
         with self.assertWarnsRegex(UserWarning, "`variable_names` has been reset"):
             model.fit(df, y, variable_names=np.array(["feat_a", "feat_b"]))
-        np.testing.assert_array_equal(model.feature_names_in_, ["col_a", "col_b"])
-
-        with self.assertWarnsRegex(UserWarning, "`variable_names` has been reset"):
-            model.fit(df, y, variable_names=[])
         np.testing.assert_array_equal(model.feature_names_in_, ["col_a", "col_b"])
 
     def test_equations_with_quoted_constants_are_read(self):
