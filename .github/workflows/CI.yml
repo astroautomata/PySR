@@ -39,9 +39,9 @@ jobs:
       matrix:
         config:
           - {julia-version: '1', python-version: '3.14', os: ubuntu-latest, test-id: main}
-          - {julia-version: '1.10', python-version: '3.10', os: ubuntu-latest, test-id: include}
+          - {julia-version: '1.10', python-version: '3.11', os: ubuntu-latest, test-id: include}
           - {julia-version: '1', python-version: '3.14', os: ubuntu-latest, test-id: include}
-          - {julia-version: '1', python-version: '3.10', os: ubuntu-latest, test-id: include}
+          - {julia-version: '1', python-version: '3.11', os: ubuntu-latest, test-id: include}
         shard-index: [0, 1, 2, 3]
     steps:
       - uses: actions/checkout@v7
@@ -108,7 +108,7 @@ jobs:
         julia-version: ['1']
         include:
           - os: ubuntu-latest
-            python-version: '3.10'
+            python-version: '3.11'
             julia-version: '1.10'
     steps:
       - uses: actions/checkout@v7
@@ -179,7 +179,7 @@ jobs:
       matrix:
         python-version:
           - '3.14'
-          - '3.10'
+          - '3.11'
         os: ['ubuntu-latest']
 
     steps:
@@ -194,10 +194,10 @@ jobs:
             pip install '.[dev]'
       - name: "Run mypy"
         run: python -m mypy --install-types --non-interactive pysr
-        if: ${{ matrix.python-version != '3.10' }}
+        if: ${{ matrix.python-version != '3.11' }}
       - name: "Run compatible mypy"
         run: python -m mypy --ignore-missing-imports pysr
-        if: ${{ matrix.python-version == '3.10' }}
+        if: ${{ matrix.python-version == '3.11' }}
 
   beartype:
     name: Test with beartype (shard ${{ matrix.shard-index }})
