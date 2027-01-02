@@ -3,13 +3,10 @@
 from __future__ import annotations
 
 import copy
-import datetime
 import logging
 import os
 import pickle as pkl
 import re
-import secrets
-import string
 import sys
 import tempfile
 import warnings
@@ -32,6 +29,12 @@ from sklearn.utils.validation import check_is_fitted
 
 from .denoising import denoise, multi_denoise
 from .deprecated import DEPRECATED_KWARGS
+from .export_latex import (
+    sympy2latex,
+    sympy2latextable,
+    sympy2multilatextable,
+    with_preamble,
+)
 from .export_sympy import assert_valid_sympy_symbol
 from .expression_specs import (
     AbstractExpressionSpec,
@@ -100,93 +103,6 @@ except ImportError:
 _CHECKPOINT_SCHEMA_VERSION = 3
 
 ALREADY_RAN = False
-
-_RUN_ID_ALPHABET = string.digits + string.ascii_lowercase + string.ascii_uppercase
-
-_BUILTIN_JL_OPERATOR_NAMES = frozenset(
-    {
-        "+",
-        "-",
-        "*",
-        "/",
-        "^",
-        "sin",
-        "cos",
-        "tan",
-        "sinh",
-        "cosh",
-        "tanh",
-        "asin",
-        "acos",
-        "atan",
-        "asinh",
-        "acosh",
-        "atanh",
-        "exp",
-        "log",
-        "log2",
-        "log10",
-        "log1p",
-        "sqrt",
-        "cbrt",
-        "abs",
-        "sign",
-        "floor",
-        "ceil",
-        "round",
-        "max",
-        "min",
-        "mod",
-        "plus",
-        "sub",
-        "mult",
-        "div",
-        "pow",
-        "neg",
-        "square",
-        "cube",
-        "greater",
-        "less",
-        "greater_equal",
-        "less_equal",
-        "cond",
-        "relu",
-        "logical_or",
-        "logical_and",
-        "gamma",
-        "erf",
-        "erfc",
-    }
-)
-_BUILTIN_JL_OPERATOR_CACHE: dict[str, AnyValue] = {}
-
-
-def _generate_run_id() -> str:
-    date_str = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
-    suffix = "".join(secrets.choice(_RUN_ID_ALPHABET) for _ in range(6))
-    return f"{date_str}_{suffix}"
-
-
-def _is_unconstrained_value(constraint: int | tuple[int, ...]) -> bool:
-    if isinstance(constraint, int):
-        return constraint == -1
-    return all(v == -1 for v in constraint)
-
-
-def _resolve_julia_operator(op: str) -> AnyValue:
-    if op in _BUILTIN_JL_OPERATOR_NAMES:
-        cached = _BUILTIN_JL_OPERATOR_CACHE.get(op)
-        if cached is not None:
-            return cached
-        jl_op = jl.seval(op)
-        if not jl_is_function(jl_op):
-            raise ValueError(f"`'{op}'` did not return a Julia function")
-        _BUILTIN_JL_OPERATOR_CACHE[op] = jl_op
-        return jl_op
-    jl_op = jl.seval(op)
-    if not jl_is_function(jl_op):
-        raise ValueError(f"`'{op}'` did not return a Julia function")
-    return jl_op
 
 
 pysr_logger = logging.getLogger(__name__)
@@ -360,14 +276,7 @@ def _check_assertions(
                     "and underscores are allowed."
                 )
             if supports_sympy:
-                if not (
-                    re.match(r"^x[0-9]+$", var_name)
-                    and (
-                        extra_sympy_mappings is None
-                        or var_name not in extra_sympy_mappings
-                    )
-                ):
-                    assert_valid_sympy_symbol(var_name, extra_sympy_mappings)
+                assert_valid_sympy_symbol(var_name, extra_sympy_mappings)
     if (
         isinstance(complexity_of_variables, list)
         and len(complexity_of_variables) != X.shape[1]
@@ -1941,7 +1850,11 @@ class PySRRegressor(MultiOutputMixin, RegressorMixin, BaseEstimator):
                     if self.output_directory is None
                     else self.output_directory
                 )
-            self.run_id_ = _generate_run_id() if self.run_id is None else self.run_id
+            self.run_id_ = (
+                cast(str, SymbolicRegression.SearchUtilsModule.generate_run_id())
+                if self.run_id is None
+                else self.run_id
+            )
             if self.temp_equation_file:
                 assert self.output_directory is None
 
@@ -2520,6 +2433,7 @@ class PySRRegressor(MultiOutputMixin, RegressorMixin, BaseEstimator):
                     "To use cluster managers, you must set `parallelism='multiprocessing'`."
                 )
 
+        has_active_constraints = False
         if constraints is not None:
             _constraints = _process_constraints(
                 operators=operators,
@@ -2530,9 +2444,14 @@ class PySRRegressor(MultiOutputMixin, RegressorMixin, BaseEstimator):
             constraints_by_arity = {}
             for arity in range(1, max_arity + 1):
                 if arity in operators and operators[arity]:
-                    constraints_by_arity[arity] = [
-                        _constraints[op] for op in operators[arity]
-                    ]
+                    arity_constraints = [_constraints[op] for op in operators[arity]]
+                    constraints_by_arity[arity] = arity_constraints
+                    if not has_active_constraints:
+                        unconstrained = -1 if arity == 1 else (-1,) * arity
+                        has_active_constraints = any(
+                            constraint != unconstrained
+                            for constraint in arity_constraints
+                        )
                 else:
                     constraints_by_arity[arity] = []
         else:
@@ -2571,7 +2490,7 @@ class PySRRegressor(MultiOutputMixin, RegressorMixin, BaseEstimator):
         np_dtype = (
             None
             if type_spec_runtime is not None
-            else self._get_precision_mapped_dtype(np.asarray(X))
+            else self._get_precision_mapped_dtype(np.array(X))
         )
 
         if self.elementwise_loss is not None:
@@ -2590,22 +2509,16 @@ class PySRRegressor(MultiOutputMixin, RegressorMixin, BaseEstimator):
             _validate_custom_expression_objective(custom_loss_expression)
 
         early_stop_condition = (
-            (
-                jl.seval(str(self.early_stop_condition))
+            jl.seval(
+                str(self.early_stop_condition)
                 if self.early_stop_condition is not None
-                else None
+                else "nothing"
             )
             if type_spec_runtime is None
             else type_spec_runtime.early_stop_condition
         )
 
-        resolved_stream = _resolve_input_stream(self.input_stream)
-        if resolved_stream == "stdin":
-            input_stream = jl.stdin
-        elif resolved_stream == "devnull":
-            input_stream = jl.devnull
-        else:
-            input_stream = jl.seval(resolved_stream)
+        input_stream = jl.seval(_resolve_input_stream(self.input_stream))
 
         load_required_packages(
             turbo=self.turbo,
@@ -2647,11 +2560,7 @@ class PySRRegressor(MultiOutputMixin, RegressorMixin, BaseEstimator):
             if self.default_mutations is None
             else convert_mutations(self.default_mutations)
         )
-        plugins = (
-            jl_array([plugin.julia_plugin() for plugin in self.plugins])
-            if self.plugins
-            else ()
-        )
+        plugins = jl_array([plugin.julia_plugin() for plugin in (self.plugins or [])])
         default_plugins = (
             None
             if self.default_plugins is None
@@ -2668,19 +2577,14 @@ class PySRRegressor(MultiOutputMixin, RegressorMixin, BaseEstimator):
                 jl_op_list = []
                 for op_index, op in enumerate(operators[arity]):
                     if type_spec_runtime is None:
-                        try:
-                            jl_op = _resolve_julia_operator(op)
-                        except ValueError as err:
-                            raise ValueError(
-                                f"When building operators for arity {arity}, {err}"
-                            ) from err
+                        jl_op = jl.seval(op)
                     else:
                         assert type_spec_operator_functions is not None
                         jl_op = type_spec_operator_functions[arity][op_index]
-                        if not jl_is_function(jl_op):
-                            raise ValueError(
-                                f"When building operators for arity {arity}, `'{op}'` did not return a Julia function"
-                            )
+                    if not jl_is_function(jl_op):
+                        raise ValueError(
+                            f"When building operators for arity {arity}, `'{op}'` did not return a Julia function"
+                        )
                     jl_op_list.append(jl_op)
                 jl_operators_dict[arity] = tuple(jl_op_list)
             else:
@@ -2711,10 +2615,6 @@ class PySRRegressor(MultiOutputMixin, RegressorMixin, BaseEstimator):
             tuple(jl_operators_dict.values())
         )
 
-        has_active_constraints = any(
-            c is not None and any(not _is_unconstrained_value(v) for v in c)
-            for c in constraints_by_arity.values()
-        )
         jl_constraints_dict = None
         if has_active_constraints:
             jl_constraints_dict = jl.Dict[jl.Int, jl.Vector]()
@@ -2741,7 +2641,7 @@ class PySRRegressor(MultiOutputMixin, RegressorMixin, BaseEstimator):
             loss_scale=jl.Symbol(self.loss_scale),
             maxsize=int(self.maxsize),
             output_directory=_escape_filename(self.output_directory_),
-            populations=int(self.populations),
+            npopulations=int(self.populations),
             batching=(
                 jl.Symbol(self.batching)
                 if isinstance(self.batching, str)
@@ -2774,7 +2674,7 @@ class PySRRegressor(MultiOutputMixin, RegressorMixin, BaseEstimator):
             use_frequency=self.use_frequency,
             use_frequency_in_tournament=self.use_frequency_in_tournament,
             adaptive_parsimony_scaling=self.adaptive_parsimony_scaling,
-            population_size=self.population_size,
+            npop=self.population_size,
             ncycles_per_iteration=self.ncycles_per_iteration,
             fraction_replaced=self.fraction_replaced,
             fraction_replaced_guesses=self.fraction_replaced_guesses,
@@ -3279,8 +3179,6 @@ class PySRRegressor(MultiOutputMixin, RegressorMixin, BaseEstimator):
             )
         self.refresh()
         sympy_representation = self.sympy(index=index)
-        from .export_latex import sympy2latex
-
         if self.nout_ > 1:
             output = []
             for s in sympy_representation:
@@ -3519,11 +3417,6 @@ class PySRRegressor(MultiOutputMixin, RegressorMixin, BaseEstimator):
                 f"`expression_spec={self.expression_spec_}` does not support latex export."
             )
         self.refresh()
-        from .export_latex import (
-            sympy2latextable,
-            sympy2multilatextable,
-            with_preamble,
-        )
 
         if isinstance(self.equations_, list):
             if indices is not None:
