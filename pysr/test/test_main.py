@@ -2721,6 +2721,20 @@ class TestLaTeXTable(unittest.TestCase):
         )
         self.assertEqual(latex_table_str, true_latex_table_str)
 
+    def test_linear_loss_table(self):
+        self.model.set_params(loss_scale="linear")
+        self.model.refresh()
+        self.assertNotIn("score", self.model.equations_.columns)
+        middle_part = r"""
+            $y = x_{0}$ & $1$ & $1.05$ \\
+            $y = \cos{\left(x_{0} \right)}$ & $2$ & $0.0232$ \\
+            $y = x_{0} + x_{1} - \cos{\left(x_{0} x_{1} \right)}$ & $8$ & $1.12 \cdot 10^{-15}$ \\
+        """
+        expected = TRUE_PREAMBLE + "\n" + self.create_true_latex(middle_part)
+        for kwargs in ({}, {"columns": ["equation", "complexity", "loss"]}):
+            with self.subTest(kwargs=kwargs):
+                self.assertEqual(self.model.latex_table(**kwargs), expected)
+
     def test_other_precision(self):
         latex_table_str = self.model.latex_table(
             precision=5, columns=["equation", "complexity", "loss"]

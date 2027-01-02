@@ -63,12 +63,17 @@ def sympy2latextable(
     equations: pd.DataFrame,
     indices: list[int] | None = None,
     precision: int = 3,
-    columns: list[str] = ["equation", "complexity", "loss", "score"],
+    columns: list[str] | None = None,
     max_equation_length: int = 50,
     output_variable_name: str = "y",
 ) -> str:
     """Generate a booktabs-style LaTeX table for a single set of equations."""
     assert isinstance(equations, pd.DataFrame)
+
+    if columns is None:
+        columns = ["equation", "complexity", "loss"]
+        if "score" in equations.columns:
+            columns.append("score")
 
     latex_top, latex_bottom = generate_table_environment(columns)
     latex_table_content = []
@@ -86,11 +91,6 @@ def sympy2latextable(
             sympy.Float(equations.iloc[i]["loss"]),
             prec=precision,
         )
-        score = sympy2latex(
-            sympy.Float(equations.iloc[i]["score"]),
-            prec=precision,
-        )
-
         row_pieces = []
         for col in columns:
             if col == "equation":
@@ -116,6 +116,10 @@ def sympy2latextable(
             elif col == "loss":
                 row_pieces.append("$" + loss + "$")
             elif col == "score":
+                score = sympy2latex(
+                    sympy.Float(equations.iloc[i]["score"]),
+                    prec=precision,
+                )
                 row_pieces.append("$" + score + "$")
             else:
                 raise ValueError(f"Unknown column: {col}")
@@ -131,7 +135,7 @@ def sympy2multilatextable(
     equations: list[pd.DataFrame],
     indices: list[list[int]] | None = None,
     precision: int = 3,
-    columns: list[str] = ["equation", "complexity", "loss", "score"],
+    columns: list[str] | None = None,
     output_variable_names: list[str] | None = None,
 ) -> str:
     """Generate multiple latex tables for a list of equation sets."""

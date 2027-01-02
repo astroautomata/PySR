@@ -3383,7 +3383,7 @@ class PySRRegressor(MultiOutputMixin, RegressorMixin, BaseEstimator):
         self,
         indices: list[int] | None = None,
         precision: int = 3,
-        columns: list[str] = ["equation", "complexity", "loss", "score"],
+        columns: list[str] | None = None,
     ) -> str:
         """Create a LaTeX/booktabs table for all, or some, of the equations.
 
@@ -3398,9 +3398,9 @@ class PySRRegressor(MultiOutputMixin, RegressorMixin, BaseEstimator):
             The number of significant figures shown in the LaTeX
             representations.
             Default is `3`.
-        columns : list[str]
-            Which columns to include in the table.
-            Default is `["equation", "complexity", "loss", "score"]`.
+        columns : list[str] | None
+            Which columns to include in the table. By default, include
+            `"equation"`, `"complexity"`, and `"loss"`, plus `"score"` when available.
 
         Returns
         -------
