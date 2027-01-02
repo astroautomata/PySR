@@ -83,6 +83,7 @@ def _initialize_torch():
             sympy.And: torch.logical_and,
             sympy.Or: torch.logical_or,
             sympy.Not: torch.logical_not,
+            sympy.ITE: torch.where,
             sympy.Max: _reduce(torch.maximum),
             sympy.Min: _reduce(torch.minimum),
             sympy.Mod: torch.remainder,
