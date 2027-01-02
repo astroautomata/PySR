@@ -2620,7 +2620,11 @@ class PySRRegressor(MultiOutputMixin, RegressorMixin, BaseEstimator):
 
         # Build constraints dict with same structure
         jl_constraints_dict = None
-        if any(c for c in constraints_by_arity.values() if c is not None):
+        if any(
+            constraint not in (-1, (-1,) * arity)
+            for arity, arity_constraints in constraints_by_arity.items()
+            for constraint in arity_constraints or ()
+        ):
             jl_constraints_dict = jl.Dict[jl.Int, jl.Vector]()
             for arity in range(1, max_arity + 1):
                 if constraints_by_arity[arity] is not None:
