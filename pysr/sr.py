@@ -794,9 +794,11 @@ class PySRRegressor(MultiOutputMixin, RegressorMixin, BaseEstimator):
         (perturbation_factor*T + 1). Either multiplied by this or
         divided by this.
         Default is `0.129`.
-    probability_negate_constant : float
-        Probability of negating a constant in the equation when mutating it.
-        Default is `0.00743`.
+    probability_flip_constant_sign : float
+        Probability of flipping the sign of a constant when mutating it. The
+        deprecated `probability_negate_constant` sets this to
+        `1 - probability_negate_constant`.
+        Default is `0.99257`.
     tournament_selection_n : int
         Number of expressions to consider in each tournament.
         Default is `15`.
@@ -1162,7 +1164,7 @@ class PySRRegressor(MultiOutputMixin, RegressorMixin, BaseEstimator):
         optimize_probability: float = 0.14,
         optimizer_iterations: int = 8,
         perturbation_factor: float = 0.129,
-        probability_negate_constant: float = 0.00743,
+        probability_flip_constant_sign: float = 0.99257,
         tournament_selection_n: int = 15,
         tournament_selection_p: float = 0.982,
         parallelism: (
@@ -1293,7 +1295,7 @@ class PySRRegressor(MultiOutputMixin, RegressorMixin, BaseEstimator):
         self.optimize_probability = optimize_probability
         self.optimizer_iterations = optimizer_iterations
         self.perturbation_factor = perturbation_factor
-        self.probability_negate_constant = probability_negate_constant
+        self.probability_flip_constant_sign = probability_flip_constant_sign
         # -- Selection parameters
         self.tournament_selection_n = tournament_selection_n
         self.tournament_selection_p = tournament_selection_p
@@ -1356,6 +1358,8 @@ class PySRRegressor(MultiOutputMixin, RegressorMixin, BaseEstimator):
                         "Please use that instead.",
                         FutureWarning,
                     )
+                elif k == "probability_negate_constant":
+                    self.probability_flip_constant_sign = 1 - v
                 elif k == "multithreading":
                     # Specific advice given in `_map_parallelism_params`
                     self.multithreading: bool | None = v
@@ -1660,6 +1664,11 @@ class PySRRegressor(MultiOutputMixin, RegressorMixin, BaseEstimator):
             raise ValueError(
                 "Unsupported PySR checkpoint schema: "
                 f"expected {_CHECKPOINT_SCHEMA_VERSION}, found {schema_version!r}."
+            )
+        # Checkpoints from before the rename store `probability_negate_constant`.
+        if "probability_negate_constant" in state:
+            state["probability_flip_constant_sign"] = 1 - state.pop(
+                "probability_negate_constant"
             )
         self.__dict__.update(state)
 
@@ -2681,7 +2690,7 @@ class PySRRegressor(MultiOutputMixin, RegressorMixin, BaseEstimator):
             optimizer_probability=self.optimize_probability,
             optimizer_iterations=self.optimizer_iterations,
             perturbation_factor=self.perturbation_factor,
-            probability_negate_constant=self.probability_negate_constant,
+            probability_flip_constant_sign=self.probability_flip_constant_sign,
             annealing=self.annealing,
             timeout_in_seconds=self.timeout_in_seconds,
             crossover_probability=self.crossover_probability,

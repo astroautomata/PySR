@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from abc import ABC, abstractmethod
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import InitVar, dataclass
 
 from .julia_helpers import jl_array
 from .julia_import import AnyValue, SymbolicRegression, jl
@@ -65,16 +65,24 @@ class ConstantMutation(AbstractMutation):
 
     SymbolicRegression.jl default weight: ``0.0346``.
 
+    ``probability_flip_sign`` is the probability of flipping the constant's sign.
+    The deprecated ``probability_negate`` sets it to ``1 - probability_negate``.
+
     Defaults match SymbolicRegression.jl.
     """
 
     perturbation_factor: float = 0.086
-    probability_negate: float = 0.01
+    probability_negate: InitVar[float | None] = None
+    probability_flip_sign: float = 0.99
+
+    def __post_init__(self, probability_negate: float | None) -> None:
+        if probability_negate is not None:
+            object.__setattr__(self, "probability_flip_sign", 1 - probability_negate)
 
     def julia_mutation(self) -> AnyValue:
         return SymbolicRegression.ConstantMutation(
             perturbation_factor=self.perturbation_factor,
-            probability_negate=self.probability_negate,
+            probability_flip_sign=self.probability_flip_sign,
         )
 
 

@@ -55,7 +55,7 @@
     - annealing
     - alpha
     - perturbation_factor
-    - probability_negate_constant
+    - probability_flip_constant_sign
     - skip_mutation_failures
   - Tournament Selection:
     - tournament_selection_n

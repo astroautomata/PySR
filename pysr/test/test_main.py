@@ -2178,8 +2178,8 @@ class TestMiscellaneous(unittest.TestCase):
             backend_default.perturbation_factor,
         )
         self.assertEqual(
-            constant_mutation.probability_negate,
-            backend_default.probability_negate,
+            constant_mutation.probability_flip_sign,
+            backend_default.probability_flip_sign,
         )
 
         plugin_name = jl.seval("p -> string(nameof(typeof(p)))")
@@ -2290,8 +2290,8 @@ class TestMiscellaneous(unittest.TestCase):
         constant_mutation = jl.first(mutation_by_name["ConstantMutation"])
         self.assertEqual(constant_mutation.perturbation_factor, 0.2)
         self.assertEqual(
-            constant_mutation.probability_negate,
-            SymbolicRegression.ConstantMutation().probability_negate,
+            constant_mutation.probability_flip_sign,
+            SymbolicRegression.ConstantMutation().probability_flip_sign,
         )
         self.assertEqual(
             jl.first(mutation_by_name["BacksolveMutation"]).max_library_size,
@@ -2398,7 +2398,26 @@ class TestMiscellaneous(unittest.TestCase):
             if str(mutation_name(pair)) == "ConstantMutation"
         )
         self.assertEqual(constant_mutation.perturbation_factor, 0.7)
-        self.assertEqual(constant_mutation.probability_negate, 0.8)
+        self.assertEqual(constant_mutation.probability_flip_sign, 1 - 0.8)
+
+    def test_deprecated_sign_probability_names(self):
+        from pysr import ConstantMutation
+
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            model = PySRRegressor(probability_negate_constant=0.2)
+            self.assertEqual(model.probability_flip_constant_sign, 0.8)
+
+            new_mutation = ConstantMutation(probability_flip_sign=0.8)
+            self.assertEqual(ConstantMutation(probability_negate=0.2), new_mutation)
+            self.assertEqual(ConstantMutation(0.086, 0.2), new_mutation)
+
+            old_state = PySRRegressor().__getstate__()
+            del old_state["probability_flip_constant_sign"]
+            old_state["probability_negate_constant"] = 0.2
+            loaded_model = PySRRegressor()
+            loaded_model.__setstate__(old_state)
+            self.assertEqual(loaded_model.probability_flip_constant_sign, 0.8)
 
     def test_mutation_interfaces_are_mutually_exclusive(self):
         from sklearn.base import clone
