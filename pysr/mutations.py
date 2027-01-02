@@ -65,6 +65,9 @@ class ConstantMutation(AbstractMutation):
 
     SymbolicRegression.jl default weight: ``0.0346``.
 
+    ``probability_negate`` is the probability of keeping the constant's sign.
+    The sign flips with probability ``1 - probability_negate``.
+
     Defaults match SymbolicRegression.jl.
     """
 
@@ -74,7 +77,7 @@ class ConstantMutation(AbstractMutation):
     def julia_mutation(self) -> AnyValue:
         return SymbolicRegression.ConstantMutation(
             perturbation_factor=self.perturbation_factor,
-            probability_negate=self.probability_negate,
+            probability_flip_sign=1 - self.probability_negate,
         )
 
 

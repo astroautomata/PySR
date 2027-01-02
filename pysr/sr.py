@@ -795,7 +795,8 @@ class PySRRegressor(MultiOutputMixin, RegressorMixin, BaseEstimator):
         divided by this.
         Default is `0.129`.
     probability_negate_constant : float
-        Probability of negating a constant in the equation when mutating it.
+        Probability of keeping the sign of a constant when mutating it. The
+        sign flips with probability `1 - probability_negate_constant`.
         Default is `0.00743`.
     tournament_selection_n : int
         Number of expressions to consider in each tournament.
@@ -2681,7 +2682,7 @@ class PySRRegressor(MultiOutputMixin, RegressorMixin, BaseEstimator):
             optimizer_probability=self.optimize_probability,
             optimizer_iterations=self.optimizer_iterations,
             perturbation_factor=self.perturbation_factor,
-            probability_negate_constant=self.probability_negate_constant,
+            probability_flip_constant_sign=1 - self.probability_negate_constant,
             annealing=self.annealing,
             timeout_in_seconds=self.timeout_in_seconds,
             crossover_probability=self.crossover_probability,
