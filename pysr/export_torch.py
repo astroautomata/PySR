@@ -37,7 +37,7 @@ def _initialize_torch():
                 values = 0.5
             if not isinstance(values, torch.Tensor):
                 values = torch.as_tensor(values, dtype=input.dtype, device=input.device)
-            elif values.dtype != input.dtype or values.device != input.device:
+            else:
                 values = values.to(dtype=input.dtype, device=input.device)
             return torch.heaviside(input, values)
 

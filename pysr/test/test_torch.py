@@ -159,6 +159,35 @@ class TestTorch(unittest.TestCase):
                     self.assertEqual(out.dtype, dtype)
                     np.testing.assert_allclose(out.detach().numpy(), expected)
 
+    def test_heaviside_symbolic_trace_and_tensor_values(self):
+        x, y = sympy.symbols("x y")
+        X = np.array([[-1.0], [0.0], [2.0]])
+
+        for expr in (sympy.Heaviside(x), sympy.Heaviside(x, 0), sympy.Heaviside(x, 1)):
+            module = sympy2torch(expr, [x])
+            traced = self.torch.fx.symbolic_trace(module)
+            for dtype in (self.torch.float32, self.torch.float64):
+                with self.subTest(expr=str(expr), dtype=dtype):
+                    out = traced(self.torch.tensor(X, dtype=dtype))
+                    self.assertEqual(out.dtype, dtype)
+
+        module_xy = sympy2torch(sympy.Heaviside(x, y), [x, y])
+        traced_xy = self.torch.fx.symbolic_trace(module_xy)
+        XY = np.array([[-1.0, 0.25], [0.0, 0.75], [2.0, 0.5]])
+        out_xy = traced_xy(self.torch.tensor(XY, dtype=self.torch.float64))
+        self.assertEqual(out_xy.dtype, self.torch.float64)
+        np.testing.assert_allclose(out_xy.detach().numpy(), np.array([0.0, 0.75, 1.0]))
+
+        module_param = sympy2torch(sympy.Heaviside(x, sympy.Float(0.5)), [x])
+        out_param = module_param(self.torch.tensor(X, dtype=self.torch.float64))
+        self.assertEqual(out_param.dtype, self.torch.float64)
+        np.testing.assert_allclose(
+            out_param.detach().numpy(), np.array([0.0, 0.5, 1.0])
+        )
+        traced_param = self.torch.fx.symbolic_trace(module_param)
+        out_traced_param = traced_param(self.torch.tensor(X, dtype=self.torch.float64))
+        self.assertEqual(out_traced_param.dtype, self.torch.float64)
+
     def test_extra_mappings_take_precedence(self):
         x, y = sympy.symbols("x y")
         module = sympy2torch(
