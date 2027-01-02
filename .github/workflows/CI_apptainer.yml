@@ -24,7 +24,7 @@ jobs:
         shell: bash
     strategy:
       matrix:
-        os: [ubuntu-latest]
+        os: [ubuntu-24.04]
 
     steps:
       - uses: actions/checkout@v7
