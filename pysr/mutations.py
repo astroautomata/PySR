@@ -59,25 +59,54 @@ class _ParameterlessMutation(AbstractMutation):
         return getattr(SymbolicRegression, type(self).__name__)()
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, init=False)
 class ConstantMutation(AbstractMutation):
     """Perturb a constant.
 
     SymbolicRegression.jl default weight: ``0.0346``.
 
-    ``probability_negate`` is the probability of keeping the constant's sign.
-    The sign flips with probability ``1 - probability_negate``.
+    ``probability_flip_sign`` is the probability of flipping the constant's sign.
+    The deprecated ``probability_negate`` sets it to ``1 - probability_negate``.
 
     Defaults match SymbolicRegression.jl.
     """
 
-    perturbation_factor: float = 0.086
-    probability_negate: float = 0.01
+    perturbation_factor: float
+    probability_flip_sign: float
+
+    def __init__(
+        self,
+        perturbation_factor: float = 0.086,
+        probability_negate: float | None = None,
+        *,
+        probability_flip_sign: float | None = None,
+    ) -> None:
+        if probability_negate is not None:
+            if probability_flip_sign is not None:
+                raise TypeError(
+                    "Pass only one of `probability_flip_sign` and the deprecated "
+                    "`probability_negate`."
+                )
+            probability_flip_sign = 1 - probability_negate
+        elif probability_flip_sign is None:
+            probability_flip_sign = 0.99
+        object.__setattr__(self, "perturbation_factor", perturbation_factor)
+        object.__setattr__(self, "probability_flip_sign", probability_flip_sign)
+
+    def __setstate__(self, state: dict[str, float]) -> None:
+        # Pickles from before the rename store `probability_negate`.
+        if "probability_negate" in state:
+            state["probability_flip_sign"] = 1 - state.pop("probability_negate")
+        self.__dict__.update(state)
+
+    @property
+    def probability_negate(self) -> float:
+        return 1 - self.probability_flip_sign
 
     def julia_mutation(self) -> AnyValue:
         return SymbolicRegression.ConstantMutation(
             perturbation_factor=self.perturbation_factor,
-            probability_flip_sign=1 - self.probability_negate,
+            probability_flip_sign=self.probability_flip_sign,
         )
 
 

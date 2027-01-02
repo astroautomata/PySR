@@ -2378,6 +2378,49 @@ class TestMiscellaneous(unittest.TestCase):
         self.assertEqual(constant_mutation.perturbation_factor, 0.7)
         self.assertEqual(constant_mutation.probability_flip_sign, 1 - 0.8)
 
+    def test_deprecated_sign_probability_names(self):
+        from pysr import ConstantMutation
+
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            models = [
+                PySRRegressor(probability_negate_constant=0.2),
+                PySRRegressor().set_params(probability_negate_constant=0.2),
+            ]
+            mutations = [
+                ConstantMutation(probability_negate=0.2),
+                ConstantMutation(0.086, 0.2),
+            ]
+
+            old_state = PySRRegressor().__getstate__()
+            del old_state["probability_flip_constant_sign"]
+            old_state["probability_negate_constant"] = 0.2
+            old_model = PySRRegressor.__new__(PySRRegressor)
+            old_model.__setstate__(old_state)
+            models.append(old_model)
+
+            old_mutation = ConstantMutation.__new__(ConstantMutation)
+            old_mutation.__setstate__(
+                {"perturbation_factor": 0.086, "probability_negate": 0.2}
+            )
+            mutations.append(old_mutation)
+
+            for model in models:
+                self.assertEqual(model.probability_flip_constant_sign, 0.8)
+                self.assertAlmostEqual(model.probability_negate_constant, 0.2)
+                self.assertNotIn("probability_negate_constant", model.get_params())
+            for mutation in mutations:
+                self.assertEqual(mutation, ConstantMutation(probability_flip_sign=0.8))
+                self.assertAlmostEqual(mutation.probability_negate, 0.2)
+                self.assertEqual(pkl.loads(pkl.dumps(mutation)), mutation)
+
+        with self.assertRaises(TypeError):
+            PySRRegressor(
+                probability_flip_constant_sign=0.8, probability_negate_constant=0.2
+            )
+        with self.assertRaises(TypeError):
+            ConstantMutation(probability_flip_sign=0.8, probability_negate=0.2)
+
     def test_mutation_interfaces_are_mutually_exclusive(self):
         from sklearn.base import clone
 
