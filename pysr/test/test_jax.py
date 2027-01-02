@@ -152,6 +152,24 @@ class TestJAX(unittest.TestCase):
         self.assertEqual(div_mapping, "jnp.divide")
         self.assertTrue(callable(getattr(self.jnp, div_mapping.split(".")[-1])))
 
+    def test_distinct_sympy_symbols_with_same_name(self):
+        a = sympy.Symbol("x")
+        b = sympy.Symbol("x", positive=True)
+        X = np.array([[1.0, 10.0], [2.0, 20.0], [-3.0, 5.0]])
+
+        f, params = sympy2jax(a - b, [a, b])
+        np.testing.assert_allclose(
+            np.asarray(f(self.jnp.array(X), params)), X[:, 0] - X[:, 1]
+        )
+
+        f_rev, params_rev = sympy2jax(a - b, [b, a])
+        np.testing.assert_allclose(
+            np.asarray(f_rev(self.jnp.array(X), params_rev)), X[:, 1] - X[:, 0]
+        )
+
+        with self.assertRaises(KeyError):
+            sympy2jax(sympy.Symbol("missing"), [a, b])
+
     def test_avoid_simplification(self):
         ex = pysr.export_sympy.pysr2sympy(
             "square(exp(sign(0.44796443))) + 1.5 * x1",

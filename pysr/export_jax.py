@@ -76,7 +76,21 @@ def sympy2jaxtext(expr, parameters, symbols_in, extra_jax_mappings=None):
     elif issubclass(expr.func, sympy.Integer):
         return f"{int(expr)}"
     elif issubclass(expr.func, sympy.Symbol):
-        return f"X[:, {[i for i in range(len(symbols_in)) if str(symbols_in[i]) == str(expr)][0]}]"
+        idx = next(
+            (
+                i
+                for i, sym in enumerate(symbols_in)
+                if (
+                    sym == expr
+                    if isinstance(sym, sympy.Basic)
+                    else str(sym) == str(expr)
+                )
+            ),
+            None,
+        )
+        if idx is None:
+            raise KeyError(f"Symbol {expr!r} was not found in symbols_in.")
+        return f"X[:, {idx}]"
     elif expr is sympy.true or expr is sympy.false:
         return str(bool(expr))
     if extra_jax_mappings is None:
