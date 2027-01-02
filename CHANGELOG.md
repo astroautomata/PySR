@@ -1,5 +1,25 @@
 # Changelog
 
+## [2.7.4](https://github.com/astroautomata/PySR/compare/v2.7.3...v2.7.4) (2027-01-02)
+
+
+### Bug Fixes
+
+* export nested comparison operators to PyTorch and JAX ([#1472](https://github.com/astroautomata/PySR/issues/1472)) ([27fb317](https://github.com/astroautomata/PySR/commit/27fb317af7cc1c9cdc9ed8860b08d599e390e675))
+* handle other array type variable_names ([#1477](https://github.com/astroautomata/PySR/issues/1477)) ([50ec7b3](https://github.com/astroautomata/PySR/commit/50ec7b3e966d8033a4b27865a178448e7f268afe))
+* preserve 2D torch outputs for (L,1) inputs ([#1137](https://github.com/astroautomata/PySR/issues/1137)) ([fd9b6ef](https://github.com/astroautomata/PySR/commit/fd9b6efae8796c5042a6231cf484a4860079f107))
+
+
+### Dependencies
+
+* require juliacall 0.9.38 and Python 3.11+ ([#1476](https://github.com/astroautomata/PySR/issues/1476)) ([f6ed9e5](https://github.com/astroautomata/PySR/commit/f6ed9e521ffb7310cb45d7b462f5c2d240fd5a60))
+
+
+### Documentation
+
+* correct the default log_interval of TensorBoardLoggerSpec ([#1473](https://github.com/astroautomata/PySR/issues/1473)) ([3a7b095](https://github.com/astroautomata/PySR/commit/3a7b0950fd126aa2f1d3a51b8b8c32b590a335b3))
+* fix dead links and anchors ([#1475](https://github.com/astroautomata/PySR/issues/1475)) ([9513dc1](https://github.com/astroautomata/PySR/commit/9513dc18d2a1b3ea85aa67f7b32f28fde3ebe3f2))
+
 ## [2.7.3](https://github.com/astroautomata/PySR/compare/v2.7.2...v2.7.3) (2026-11-22)
 
 
