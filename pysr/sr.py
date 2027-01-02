@@ -498,7 +498,8 @@ class PySRRegressor(MultiOutputMixin, RegressorMixin, BaseEstimator):
         List of strings for binary operators used in the search.
         See the [operators page](https://pysr.ai/operators)
         for more details.
-        Default is `["+", "-", "*", "/"]`.
+        If both `operators` and `binary_operators` are unset, uses `["+", "-", "/", "*"]`.
+        Default is `None`.
     unary_operators : list[str]
         Operators which only take a single scalar as input.
         For example, `"cos"` or `"exp"`.
@@ -510,11 +511,9 @@ class PySRRegressor(MultiOutputMixin, RegressorMixin, BaseEstimator):
         Cannot be used with `binary_operators` or `unary_operators`.
         Default is `None`.
     expression_spec : AbstractExpressionSpec
-        The type of expression to search for. By default,
-        this is just `ExpressionSpec()`. You can also use
-        `TemplateExpressionSpec(...)` which allows you to specify
-        a custom template for the expressions.
-        Default is `ExpressionSpec()`.
+        The type of expression to search for. Use `TemplateExpressionSpec(...)`
+        to specify a custom template.
+        Default is `None`, which uses `ExpressionSpec()`.
     type_spec : TypeSpec
         Declarative custom value type. PySR builds an isolated Julia wrapper,
         interface methods, operators, and loss from this specification.
@@ -539,12 +538,10 @@ class PySRRegressor(MultiOutputMixin, RegressorMixin, BaseEstimator):
         Max depth of an equation. You can use both `maxsize` and
         `maxdepth`. `maxdepth` is by default not used.
         Default is `None`.
-    warmup_maxsize_by : float
-        Whether to slowly increase max size from a small number up to
-        the maxsize (if greater than 0).  If greater than 0, says the
-        fraction of training time at which the current maxsize will
-        reach the user-passed maxsize.
-        Default is `0.0`.
+    warmup_maxsize_by : float | None
+        Fraction of search cycles over which to raise the complexity limit
+        to `maxsize`. Use `0.0` to disable the warmup.
+        Default is `None`, which disables the warmup.
     timeout_in_seconds : float
         Make the search return early once this many seconds have passed.
         Default is `None`.
@@ -559,7 +556,7 @@ class PySRRegressor(MultiOutputMixin, RegressorMixin, BaseEstimator):
         Default is `None`.
     nested_constraints : dict[str, dict]
         Specifies how many times a combination of operators can be
-        nested. For example, `{"sin": {"cos": 0}}, "cos": {"cos": 2}}`
+        nested. For example, `{"cos": {"cos": 2}, "sin": {"cos": 0}}`
         specifies that `cos` may never appear within a `sin`, but `sin`
         can be nested with itself an unlimited number of times. The
         second term specifies that `cos` can be nested up to 2 times
@@ -589,7 +586,7 @@ class PySRRegressor(MultiOutputMixin, RegressorMixin, BaseEstimator):
         `L1HingeLoss()`, `SmoothedL1HingeLoss(γ)`,
         `ModifiedHuberLoss()`, `L2MarginLoss()`, `ExpLoss()`,
         `SigmoidLoss()`, `DWDMarginLoss(q)`.
-        Default is `"L2DistLoss()"`.
+        Default is `None`, which uses `L2DistLoss()` (mean squared error).
     loss_function : str
         Alternatively, you can specify the full objective function as
         a snippet of Julia code, including any sort of custom evaluation
@@ -625,7 +622,7 @@ class PySRRegressor(MultiOutputMixin, RegressorMixin, BaseEstimator):
         differences between losses; this mode handles any loss values
         (including negative) and is useful for custom loss functions,
         especially those based on likelihoods.
-        Default is "log".
+        Default is `'log'`.
     complexity_of_operators : dict[str, int | float]
         If you would like to use a complexity other than 1 for an
         operator, specify the complexity here. For example,
@@ -635,13 +632,12 @@ class PySRRegressor(MultiOutputMixin, RegressorMixin, BaseEstimator):
         numbers for a complexity, and the total complexity of a tree
         will be rounded to the nearest integer after computing.
         Default is `None`.
-    complexity_of_constants : int | float
-        Complexity of constants. Default is `1`.
-    complexity_of_variables : int | float | list[int | float]
-        Global complexity of variables. To set different complexities for
-        different variables, pass a list of complexities to the `fit` method
-        with keyword `complexity_of_variables`. You cannot use both.
-        Default is `1`.
+    complexity_of_constants : int | float | None
+        Complexity assigned to each constant. Default is `None`, which uses `1`.
+    complexity_of_variables : int | float | list[int | float] | None
+        One complexity for all variables or a list with one value per variable.
+        Supply this at construction or at fit time.
+        Default is `None`, which uses `1` unless `fit` supplies a value.
     complexity_mapping : str
         Alternatively, you can pass a function (a string of Julia code) that
         takes the expression as input and returns the complexity. Make sure that
@@ -651,9 +647,9 @@ class PySRRegressor(MultiOutputMixin, RegressorMixin, BaseEstimator):
     parsimony : float
         Multiplicative factor for how much to punish complexity.
         Default is `0.0`.
-    dimensional_constraint_penalty : float
-        Additive penalty for if dimensional analysis of an expression fails.
-        By default, this is `1000.0`.
+    dimensional_constraint_penalty : float | None
+        Penalty added to the loss when an expression fails dimensional analysis.
+        Default is `None`, which uses `1000.0`.
     dimensionless_constants_only : bool
         Whether to only search for dimensionless constants, if using units.
         Default is `False`.
@@ -722,7 +718,7 @@ class PySRRegressor(MultiOutputMixin, RegressorMixin, BaseEstimator):
         Relative likelihood for mutation to change which feature a variable node references.
         Default is `None` (mapping to `0.1`).
     weight_swap_operands : float | None
-        Relative likehood for swapping operands in binary operators.
+        Relative weight of a mutation that swaps the inputs of a binary operator.
         Default is `None` (mapping to `0.198`).
     weight_rotate_tree : float | None
         How often to perform a tree rotation at a random node.
@@ -738,7 +734,7 @@ class PySRRegressor(MultiOutputMixin, RegressorMixin, BaseEstimator):
         Constant optimization can also be performed as a mutation, in addition to
         the normal strategy controlled by `optimize_probability` which happens
         every iteration. Using it as a mutation is useful if you want to use
-        a large `ncycles_periteration`, and may not optimize very often.
+        a large `ncycles_per_iteration`, and may not optimize very often.
         Default is `None` (mapping to `0.0`).
     weight_backsolve : float | None
         Relative likelihood for backsolve mutation. To configure its parameters,
@@ -779,9 +775,9 @@ class PySRRegressor(MultiOutputMixin, RegressorMixin, BaseEstimator):
         Number of time to restart the constants optimization process with
         different initial conditions.
         Default is `2`.
-    optimizer_f_calls_limit : int
+    optimizer_f_calls_limit : int | None
         How many function calls to allow during optimization.
-        Default is `10_000`.
+        Default is `None`, which uses `10_000`.
     optimize_probability : float
         Probability of optimizing the constants during a single iteration of
         the evolutionary algorithm.
@@ -807,21 +803,19 @@ class PySRRegressor(MultiOutputMixin, RegressorMixin, BaseEstimator):
         Default is `0.982`.
     parallelism: Literal["serial", "multithreading", "multiprocessing"] | None
         Parallelism to use for the search. Can be `"serial"`, `"multithreading"`, or `"multiprocessing"`.
-        Default is `"multithreading"`.
+        Default is `None`. Without the deprecated `multithreading` argument,
+        this uses `"multithreading"`.
     procs: int | None
-        Number of processes to use for parallelism. If `None`, defaults to `cpu_count()`.
+        Number of workers for `parallelism="multiprocessing"`. If `None`, uses `cpu_count()`.
         Default is `None`.
     cluster_manager : str
         For distributed computing, this sets the job queue system. Set to
         "slurm" to use an existing Slurm allocation, with `procs` equal to
         its task count. Other supported values are "pbs", "lsf", "sge",
         "qrsh", "scyld", and "htc". Default is `None`.
-    heap_size_hint_in_bytes : int
-        For multiprocessing, this sets the `--heap-size-hint` parameter
-        for new Julia processes. This can be configured when using
-        multi-node distributed compute, to give a hint to each process
-        about how much memory they can use before aggressive garbage
-        collection.
+    heap_size_hint_in_bytes : int | None
+        For multiprocessing, this sets Julia's `--heap-size-hint` for each worker.
+        Default is `None`, which lets the backend divide free memory among workers.
     worker_timeout : float | None
         Timeout in seconds for worker processes during multiprocessing to respond.
         If a worker does not respond within this time, it will be restarted.
@@ -1408,10 +1402,8 @@ class PySRRegressor(MultiOutputMixin, RegressorMixin, BaseEstimator):
 
         Parameters
         ----------
-        run_directory : str
-            The directory containing outputs from a previous run.
-            This is of the form `[output_directory]/[run_id]`.
-            Default is `None`.
+        run_directory : str or Path
+            The previous run's output directory, `[output_directory]/[run_id]`.
         binary_operators : list[str]
             The same binary operators used when creating the model.
             Not needed if loading from a pickle file.
@@ -2842,11 +2834,9 @@ class PySRRegressor(MultiOutputMixin, RegressorMixin, BaseEstimator):
             to generate a denoised data on. This
             will be used as the training data, rather than `X`.
         weights : ndarray | pandas.DataFrame
-            Weight array of the same shape as `y`.
-            Each element is how to weight the mean-square-error loss
-            for that particular element of `y`. Alternatively,
-            if a custom `loss` was set, it will can be used
-            in arbitrary ways.
+            Weights with the same shape as `y`. The default loss uses them
+            to weight squared errors. A custom `elementwise_loss` receives
+            each weight as its third argument.
         variable_names : list[str]
             A list of names for the variables, rather than "x0", "x1", etc.
             If `X` is a pandas dataframe, the column names will be used
@@ -2854,6 +2844,9 @@ class PySRRegressor(MultiOutputMixin, RegressorMixin, BaseEstimator):
             characters, start with a digit, or be a Python keyword such as
             "lambda". Avoid variable names which are also function names in
             `sympy` or `extra_sympy_mappings`, such as "N".
+        complexity_of_variables : int | float | list[int | float] | None
+            One complexity for all variables or a list with one value per column
+            of `X`. Leave unset if you supplied this when creating the model.
         X_units : list[str]
             A list of units for each variable in `X`. Each unit should be
             a string representing a Julia expression. See DynamicQuantities.jl
@@ -3129,8 +3122,8 @@ class PySRRegressor(MultiOutputMixin, RegressorMixin, BaseEstimator):
 
         Returns
         -------
-        best_equation : str, list[str] of length nout_
-            SymPy representation of the best equation.
+        best_equation : sympy.Expr or list of sympy.Expr
+            The selected expression, or one expression per output.
         """
         if not self._supports_export("sympy"):
             raise ValueError(
