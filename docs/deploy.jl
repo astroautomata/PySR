@@ -1,28 +1,56 @@
 #!/usr/bin/env julia
 #
-# Deploy built VitePress documentation using DocumenterVitepress.jl
-# This script is called after VitePress build is complete and handles:
-# - Regular deployments to gh-pages
-# - PR preview deployments to gh-pages/previews/PR##/
-# - Dual deployment to secondary repository (ai.damtp.cam.ac.uk)
-#
+# Build and deploy VitePress documentation to versioned gh-pages directories.
+# PR previews deploy to gh-pages/previews/PR##/.
 
 using DocumenterVitepress
 
-# Get deployment target from environment (for dual deployment)
-deployment_target = get(ENV, "DEPLOYMENT_TARGET", "primary")
-
 println("Starting DocumenterVitepress deployment...")
-println("Deployment target: $deployment_target")
 println("Event: $(get(ENV, "GITHUB_EVENT_NAME", "unknown"))")
 println("Ref: $(get(ENV, "GITHUB_REF", "unknown"))")
 
 # Get deployment decision from Documenter to determine correct subfolder
 using Documenter
+include("deploy_versions.jl")
 
-# Custom DeployConfig that bypasses PR origin check for cross-repo deployments
-# This allows deploying PR previews to ai.damtp.cam.ac.uk/pysr even though
-# PRs exist in MilesCranmer/PySR (Documenter's security check would normally block this)
+struct StableRedirectVersion
+    base_version::DocumenterVitepress.BaseVersion
+    root_files::Dict{String,String}
+end
+
+function Documenter.determine_deploy_subfolder(deploy_decision, ::StableRedirectVersion)
+    return nothing
+end
+
+function Documenter.postprocess_before_push(
+    versions::StableRedirectVersion;
+    subfolder,
+    devurl,
+    deploy_dir,
+    dirname,
+)
+    Documenter.postprocess_before_push(
+        versions.base_version; subfolder, devurl, deploy_dir, dirname
+    )
+    root = stable_deploy_root(deploy_dir)
+    for (path, content) in versions.root_files
+        destination = joinpath(root, path)
+        mkpath(Base.dirname(destination))
+        write(destination, content)
+    end
+    for path in stale_root_stubs(root, keys(versions.root_files))
+        println("Removing stale redirect $path")
+        rm(joinpath(root, path))
+        directory = joinpath(root, Base.dirname(path))
+        while directory != root && isempty(readdir(directory))
+            rm(directory)
+            directory = Base.dirname(directory)
+        end
+    end
+    return
+end
+
+# Custom DeployConfig that bypasses PR origin checks for cross-repo previews.
 struct BypassPRCheckConfig <: Documenter.DeployConfig end
 
 function Documenter.deploy_folder(
@@ -43,7 +71,7 @@ function Documenter.deploy_folder(
     if github_event == "pull_request" && push_preview
         # Security: Verify PR is from trusted repository
         pr_repo = get(ENV, "GITHUB_REPOSITORY", "")
-        if pr_repo != "MilesCranmer/PySR"
+        if pr_repo != "astroautomata/PySR"
             println("BypassPRCheckConfig: Rejecting PR from untrusted repo: $pr_repo")
             return Documenter.DeployDecision(; all_ok = false)
         end
@@ -102,161 +130,93 @@ end
 Documenter.authentication_method(::BypassPRCheckConfig) = Documenter.SSH
 Documenter.documenter_key(::BypassPRCheckConfig) = ENV["DOCUMENTER_KEY"]
 
-# Configure deployment based on target
-if deployment_target == "secondary"
-    # Secondary: Use custom config to bypass PR origin check
-    deploy_config = BypassPRCheckConfig()
-    damtp_key = get(ENV, "DAMTP_DEPLOY_KEY", "")
-    if isempty(damtp_key)
-        error("DAMTP_DEPLOY_KEY environment variable is required for secondary deployment but is not set")
-    end
-    ENV["DOCUMENTER_KEY"] = damtp_key
+deploy_config = BypassPRCheckConfig()
+damtp_key = get(ENV, "DAMTP_DEPLOY_KEY", "")
+isempty(damtp_key) && error("DAMTP_DEPLOY_KEY environment variable is required for deployment but is not set")
+ENV["DOCUMENTER_KEY"] = damtp_key
 
-    deploy_decision = Documenter.deploy_folder(
-        deploy_config;
-        repo="github.com/ai-damtp-cam-ac-uk/pysr",
-        devbranch="master",
-        devurl="dev",
-        push_preview=true,
-    )
-else
-    # Primary: Use normal Documenter flow with security checks
-    deploy_config = Documenter.auto_detect_deploy_system()
-
-    deploy_decision = Documenter.deploy_folder(
-        deploy_config;
-        repo="github.com/MilesCranmer/PySR",
-        devbranch="master",
-        devurl="dev",
-        push_preview=true,
-    )
-end
+deploy_decision = Documenter.deploy_folder(
+    deploy_config;
+    repo="github.com/ai-damtp-cam-ac-uk/pysr",
+    devbranch="master",
+    devurl="dev",
+    push_preview=true,
+)
 
 println("Deploy decision: all_ok=$(deploy_decision.all_ok), is_preview=$(deploy_decision.is_preview), subfolder=$(deploy_decision.subfolder)")
 
-# Build VitePress with the correct base path for this deployment
-# VitePress needs the base path set at build time (it's hardcoded into assets)
-# Primary uses /PySR/ (capital P), secondary uses /pysr/ (lowercase p)
-base_prefix = deployment_target == "secondary" ? "/pysr/" : "/PySR/"
-full_base = "$(base_prefix)$(deploy_decision.subfolder)$(isempty(deploy_decision.subfolder) ? "" : "/")"
+if !deploy_decision.all_ok || isempty(deploy_decision.subfolder)
+    println("Deployment skipped because no deployable subfolder was selected")
+    exit(0)
+end
 
-# The version picker needs __DEPLOY_ABSPATH__ to construct URLs to sibling versions
-# This should be the shared prefix (e.g., /pysr/ or /PySR/)
-deploy_abspath = base_prefix
+subfolder = deploy_decision.subfolder
 
-println("Building VitePress with base: $full_base (deploy abspath: $deploy_abspath)")
+base_prefix = "/"
+repo_url = "github.com/ai-damtp-cam-ac-uk/pysr.git"
+
+# VitePress bakes the base path into every asset URL at build time
+full_base = "$(base_prefix)$(subfolder)/"
+println("Building VitePress with base: $full_base (deploy abspath: $base_prefix)")
 
 config_path = joinpath(@__DIR__, "src", ".vitepress", "config.mts")
 original_config = read(config_path, String)
-# Match either /pysr/ or /PySR/ in the config
-modified_config = replace(original_config, r"base:\s*'/[Pp]y[Ss][Rr]/'" => "base: '$full_base'")
-# Also update __DEPLOY_ABSPATH__ so version picker works correctly
-modified_config = replace(
-    modified_config,
-    r"__DEPLOY_ABSPATH__\s*:\s*JSON\.stringify\(getBaseRepository\([^)]+\)\)" =>
-        "__DEPLOY_ABSPATH__: JSON.stringify('$deploy_abspath')",
-)
-# Primary deployment should point to Cambridge as canonical
-# Secondary (Cambridge) should have empty canonical (it's already the canonical site)
-canonical_domain = deployment_target == "primary" ? "https://ai.damtp.cam.ac.uk/pysr/" : ""
-modified_config = replace(
-    modified_config,
-    r"const canonicalDomain = '';" =>
-        "const canonicalDomain = '$canonical_domain';",
-)
+modified_config = replace(original_config, r"base:\s*'/'" => "base: '$full_base'")
 write(config_path, modified_config)
 
 try
-    # Build VitePress (outputs to docs/dist/)
     cd(@__DIR__) do
         run(`npm run build:vitepress`)
     end
     println("VitePress build complete")
 finally
-    # Restore original config (don't commit the modified version)
     write(config_path, original_config)
     println("Restored original config.mts")
 end
 
-# DocumenterVitepress expects files in dist/1/ (versioned subdirectory)
-# But VitePress builds directly to dist/, so we need to restructure
-dist_root = joinpath(@__DIR__, "dist")
-dist_versioned = joinpath(dist_root, "1")
+# The version picker resolves each folder's version through this file
+write(
+    joinpath(@__DIR__, "dist", "siteinfo.js"),
+    "var DOCUMENTER_CURRENT_VERSION = $(repr(subfolder));\n",
+)
 
-if !isdir(dist_versioned) && isdir(dist_root)
-    println("Restructuring dist/ for DocumenterVitepress...")
-    # Move all files from dist/ to dist/1/
-    temp_dir = joinpath(@__DIR__, "dist_temp")
-    mv(dist_root, temp_dir)
-    mkpath(dist_root)
-    mv(temp_dir, dist_versioned)
-end
-
-# Create bases.txt with the correct subfolder from deploy_decision
-# This tells DocumenterVitepress where to deploy (e.g., "dev", "previews/PR1056", "v1.2.3")
-# Don't overwrite if it already exists with content (DocumenterVitepress may generate multi-base configs)
-bases_file = joinpath(dist_root, "bases.txt")
-if !isfile(bases_file)
-    println("Creating bases.txt with subfolder: $(deploy_decision.subfolder)")
-    write(bases_file, "$(deploy_decision.subfolder)\n")
-else
-    bases = filter(!isempty, readlines(bases_file))
-    if isempty(bases)
-        println("Fixing empty bases.txt with subfolder: $(deploy_decision.subfolder)")
-        write(bases_file, "$(deploy_decision.subfolder)\n")
-    else
-        println("bases.txt already exists with $(length(bases)) bases: $bases")
-        # Don't overwrite it - DocumenterVitepress may have generated multiple bases
-    end
-end
-
-# Create redirect index.html at root to redirect to dev
-# Only do this when deploying to dev (not for version tags)
-# Once there are tagged versions, DocumenterVitepress will handle this automatically
-if deploy_decision.subfolder == "dev"
-    redirect_html = """<!--This file is automatically generated by DocumenterVitepress.jl-->
-<meta http-equiv="refresh" content="0; url=./dev/"/>
-"""
-    redirect_file = joinpath(dist_root, "index.html")
-    println("Creating redirect index.html to ./dev/")
-    write(redirect_file, redirect_html)
-
-    # Create siteinfo.js for dev version
-    # This file is required by the version picker to show all available versions
-    siteinfo_dir = joinpath(dist_versioned, "dev")
-    if isdir(siteinfo_dir)
-        siteinfo_content = """var DOCUMENTER_CURRENT_VERSION = "dev";
-"""
-        siteinfo_file = joinpath(siteinfo_dir, "siteinfo.js")
-        println("Creating siteinfo.js for dev version")
-        write(siteinfo_file, siteinfo_content)
-    else
-        println("Warning: dev directory not found at $(siteinfo_dir), skipping siteinfo.js creation")
-    end
-end
-
-if deployment_target == "secondary"
-    # Secondary deployment to ai.damtp.cam.ac.uk
-    println("Deploying to secondary repository (ai.damtp.cam.ac.uk)")
-    DocumenterVitepress.deploydocs(;
-        root=@__DIR__,
-        repo="github.com/ai-damtp-cam-ac-uk/pysr.git",
-        deploy_config=deploy_config,  # Use custom config with bypassed PR check
-        push_preview=true,
-        target="dist",
-        devbranch="master",
+deploy(folder, target; versions = DocumenterVitepress.BaseVersion(folder)) =
+    Documenter.deploydocs(;
+        root = @__DIR__,
+        repo = repo_url,
+        deploy_config = deploy_config,
+        push_preview = true,
+        devbranch = "master",
+        devurl = "dev",
+        target = target,
+        dirname = folder,
+        versions = versions,
     )
-else
-    # Primary deployment to MilesCranmer/PySR
-    println("Deploying to primary repository (MilesCranmer/PySR)")
-    DocumenterVitepress.deploydocs(;
-        root=@__DIR__,
-        repo="github.com/MilesCranmer/PySR.git",
-        deploy_config=deploy_config,  # Use normal GitHubActions config
-        push_preview=true,
-        target="dist",
-        devbranch="master",
-    )
+
+deploy(subfolder, "dist")
+
+if claims_stable(subfolder)
+    println("Pointing stable at $subfolder")
+    dist_dir = joinpath(@__DIR__, "dist")
+    redirect_files = stable_redirect_files(built_pages(dist_dir), subfolder)
+    stable_dir = joinpath(@__DIR__, "dist_stable")
+    mkpath(stable_dir)
+    root_files = Dict{String,String}()
+    for (path, content) in redirect_files
+        if startswith(path, "stable/")
+            destination = joinpath(stable_dir, path[(length("stable/") + 1):end])
+            mkpath(Base.dirname(destination))
+            write(destination, content)
+        else
+            root_files[path] = content
+        end
+    end
+    for (path, content) in stable_llms_files(dist_dir)
+        write(joinpath(stable_dir, path), content)
+        root_files[path] = content
+    end
+    versions = StableRedirectVersion(DocumenterVitepress.BaseVersion("stable"), root_files)
+    deploy("stable", "dist_stable"; versions)
 end
 
 println("Deployment complete!")
